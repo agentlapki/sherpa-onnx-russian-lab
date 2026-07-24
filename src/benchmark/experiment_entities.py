@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from typing import Any
 from entities import PipelineResult
-from config import PipelineType
+from config import PipelineType, SpeakerRepoType
 
 
 @dataclass
@@ -15,10 +15,10 @@ class ExperimentSpec:
     # Данные
     audio_path: str | None = None
     ground_truth_path: str | None = None       # Путь к эталонной разметке (JSON/RTTM)
-    # Символические имена моделей из конфига
+    # Короткие имена моделей из конфига
     asr_model_name: str | None = None           # Например: "whisper-large-v3"
     embed_model_name: str | None = None         # Например: "pyannote-wespeaker"
-    vad_model_name: str = "silero"              # По умолчанию Silero
+    vad_model_name: str | None = None           # По умолчанию Silero
     segmentation_model_name: str | None = None  # Например: "pyannote-int8"
     # Матрица включения Оракулов
     use_oracle_vad: bool = False
@@ -32,12 +32,13 @@ class ExperimentSpec:
     dataset_version: str = "0.1"
     dataset_view: str = "unknown"
     # Пайплайн
-    pipeline_type: PipelineType | None = PipelineType.ASR_PIPELINE
+    pipeline_type: PipelineType = PipelineType.ASR_PIPELINE
+    speaker_repo_type: SpeakerRepoType = SpeakerRepoType.IN_MEMORY
     # Профиль нормализации текста (наверное это на попозже)
     # Метрики (wer, cer, der)
     use_wer: bool = False
     use_cer: bool = False
-    use_der:bool = False
+    use_der: bool = False
     # Способ обрезки сегментов VAD: способ обрезки (фикс или адаптивный), если фикс, то сколько
 
 @dataclass

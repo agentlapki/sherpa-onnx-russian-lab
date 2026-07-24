@@ -4,9 +4,7 @@ from abc import ABC, abstractmethod
 import typing
 import numpy
 import sherpa_onnx
-from config import (
-    SR, MIN_SEARCH_SEG_LEN, PipelineConfig, SpeakerResolvingMode
-)
+from config import (SR, PipelineConfig, SpeakerResolvingMode)
 import model_utils
 import segment_utils
 from entities import Speaker, AudioSegment
@@ -329,8 +327,6 @@ class VadSpeakerResolver(SpeakerResolver):
                 resolve_result.speaker.session_time += len_seg_sec
                 resolve_result.speaker.total_count += 1
                 resolve_result.speaker.total_time += len_seg_sec
-            else:
-                raise ValueError("Объект resolve_result.speaker не дожен быть None")
         else:
             # Сегмент короткий: создаем результат без спикера
             resolve_result = ResolveResult(

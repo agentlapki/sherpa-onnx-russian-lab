@@ -176,6 +176,12 @@ class BaseVadPipeline:
         # Засекаем время окончания работы пайплайна
         pl_end_time = time.perf_counter()
 
+        # Определяем время аудио, как время окончания последнего сегмента
+        if len(segments) > 0:
+            audio_time = segments[-1].end_time
+        else:
+            audio_time = 0.0
+
         # Формируем результат работы пайплайна
         self.pipeline_result = PipelineResult(
             pl_config = self._pl_config,
@@ -185,6 +191,7 @@ class BaseVadPipeline:
             markup_segments = self.markup_segments,
             start_time = pl_start_datetime,
             proc_time = pl_end_time - pl_start_time,
+            audio_time = audio_time,
             total_ram = None,   # Расчет пикового потребления ОЗУ отложен на потом
             sherpa_version = get_package_version("sherpa_onnx"),
         )

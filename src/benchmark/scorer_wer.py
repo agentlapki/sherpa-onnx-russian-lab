@@ -136,10 +136,14 @@ def calc_wer_total(pl_res_exp: PipelineResultExperiment) -> MetricExpWER:
     hypothesis: list[str] = []
 
     # Готовим списки эталоных фраз и гипотез
+    if pl_res_exp.markup_segments is None or pl_res_exp.segments is None:
+        raise ValueError(
+            "Необходимо наличие обоих объектов: pl_res_exp.markup_segments и pl_res_exp.segments"
+        )
     for seg in pl_res_exp.markup_segments:
-        references.append(seg.text)
+        references.append(seg.text if seg.text is not None else "")
     for seg in pl_res_exp.segments:
-        hypothesis.append(seg.text)
+        hypothesis.append(seg.text if seg.text is not None else "")
 
     clean_ref = base_transformation(references)
     clean_hyp = base_transformation(hypothesis)
@@ -162,6 +166,8 @@ def calc_wer_total(pl_res_exp: PipelineResultExperiment) -> MetricExpWER:
     err_segments_wer: list[MetricWER] | None = None
     err_segments_cer: list[MetricCER] | None = None
 
+    if pl_res_exp.exp_spec is None:
+        raise ValueError("Необходимо наличие объекта pl_res_exp.exp_spec")
     if pl_res_exp.exp_spec.use_oracle_vad:
         # Расчет метрик для фраз с ошибками, только при включенном Оракуле VAD
         err_segments_wer = []

@@ -1,0 +1,378 @@
+"""Модуль генерирует отчет в Markdown для одного эксперимента"""
+# Запуск: PYTHONPATH=src python src/benchmark/rep_exp_md.py
+import os
+from typing import Any
+import yaml
+from benchmark.experiment_storage import (
+    EXP_RUNS_BASE_DIR,
+    EXP_REPORTS_BASE_DIR,
+    EXP_SINGLE_REPORT_FILE_NAME,
+    load_plres_exp_from_yaml,
+    load_metrics_der_from_yaml,
+    load_metrics_wer_from_yaml,
+    serialize_pl_config,
+)
+from benchmark.experiment_entities import PipelineResultExperiment, MetricExpWER, MetricExpDER
+
+# Константа для пустых или отсутствующих значений в таблицах
+EMPTY_CELL: str = "-"
+
+
+def format_pct(value: float | None) -> str:
+    """Безопасное форматирование процентов до 4 знаков после запятой."""
+    if value is None:
+        return EMPTY_CELL
+    # Если метрика в долях (0.1532), переводим в проценты (15.3200%)
+    # Если в вашем раннере они уже в диапазоне 0-100, уберите умножение на 100
+    val_to_format = value * 100.0 if value <= 1.0 else value
+    return f"{val_to_format:.4f}%"
+
+
+def format_float(value: float | None, suffix: str = "") -> str:
+    """Безопасное форматирование вещественных чисел до 4 знаков."""
+    if value is None:
+        return EMPTY_CELL
+    return f"{value:.4f}{suffix}"
+
+
+def format_int(value: int | None) -> str:
+    """Безопасное форматирование целых чисел."""
+    if value is None:
+        return EMPTY_CELL
+    return str(value)
+
+def get_exp_spec_yaml_str(pl_res_exp: PipelineResultExperiment) -> str:
+    """Формирует строку с yaml конфигурации эксперимента и пайплайна"""
+    yaml_payload: dict[str, Any] = {
+        "experiment_metadata": {
+            "exp_id": pl_res_exp.exp_id or EMPTY_CELL,
+            "spec_id": pl_res_exp.exp_spec.spec_id or EMPTY_CELL,
+            "profile": pl_res_exp.exp_spec.profile or EMPTY_CELL,
+            "dataset_version": (
+                pl_res_exp.exp_spec.dataset_version or EMPTY_CELL
+            ),
+            "dataset_view": pl_res_exp.exp_spec.dataset_view or EMPTY_CELL,
+            "custom_metadata": pl_res_exp.exp_spec.metadata or EMPTY_CELL,
+        },
+        "models_matrix": {
+            "asr": pl_res_exp.exp_spec.asr_model_name or EMPTY_CELL,
+            "embed": pl_res_exp.exp_spec.embed_model_name or EMPTY_CELL,
+            "vad": pl_res_exp.exp_spec.vad_model_name or EMPTY_CELL,
+            "segmentation": (
+                pl_res_exp.exp_spec.segmentation_model_name or EMPTY_CELL
+            ),
+        },
+        "oracles": {
+            "use_oracle_vad": pl_res_exp.exp_spec.use_oracle_vad,
+            "use_oracle_asr": pl_res_exp.exp_spec.use_oracle_asr,
+            "use_oracle_diarization": pl_res_exp.exp_spec.use_oracle_diarization,
+        },
+    }
+
+    yaml_string: str = yaml.dump(
+        yaml_payload,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+    )
+
+    return yaml_string
+
+def get_pl_conf_yaml_str(pl_res_exp: PipelineResultExperiment) -> str:
+    """Формирует строку с yaml конфигурации эксперимента и пайплайна"""
+    yaml_payload: dict[str, Any] = {
+        "pipeline_config": serialize_pl_config(pl_config=pl_res_exp.pl_config),
+    }
+
+    yaml_string: str = yaml.dump(
+        yaml_payload,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+    )
+
+    return yaml_string
+
+def format_text_as_spoiler(summary: str, text: str) -> str:
+    """Форматирует саммари и текст как спойлер в Маркдаун"""
+    spoiler = (
+        f"\n<details>"
+        f"\n<summary>{summary}</summary>"
+        f"\n<pre><code class=\"language-yaml\">"
+        f"\n{text}"
+        f"\n</code></pre>"
+        f"\n</details>"
+    )
+    return spoiler
+
+def generate_markdown_report(
+    pl_res_exp: PipelineResultExperiment,
+    metric_wer: MetricExpWER,
+    metric_der: MetricExpDER,
+    output_path: str,
+) -> None:
+    """Генерирует отчет по результатам эксперимента в формате Markdown."""
+    spec = pl_res_exp.exp_spec
+
+    # 1. Формируем динамический YAML блок для конфигурации
+    yaml_exp_spec_string = get_exp_spec_yaml_str(pl_res_exp=pl_res_exp)
+    yaml_pl_conf_string = get_pl_conf_yaml_str(pl_res_exp=pl_res_exp)
+
+    # 2. Расчет RTF (Real Time Factor)
+    rtf_str = EMPTY_CELL
+    proc_time = pl_res_exp.proc_time
+    audio_time = pl_res_exp.audio_time
+    if proc_time is not None and audio_time is not None and audio_time > 0:
+        rtf_str = f"{proc_time / audio_time:.4f}"
+
+    # 3. Сборка тела Markdown
+    md: list[str] = []
+    spec_id_str = spec.spec_id if spec is not None else "Без имени"
+    md.append("# Отчет по эксперименту")
+    md.append(f"> **Спецификация эксперимента:** `{spec_id_str}`")
+    md.append(f"> **ID Эксперимента (папка):** `{pl_res_exp.exp_id}`")
+
+    pipeline_type_str = (
+        str(spec.pipeline_type) if spec is not None else "Не указан"
+    )
+    sherpa_version_str = pl_res_exp.sherpa_version
+    md.append(
+        f"> **Тип пайплайна:** {pipeline_type_str}"
+    )
+    md.append(
+        f"> **Версия sherpa-onnx:** {sherpa_version_str}"
+    )
+
+    md.append(
+        f"> **Время запуска эксперимента:** {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
+    )
+
+    md.append("\n## 1. Конфигурация")
+    md.append("\n### 1.1 Спецификация эксперимента")
+    md.append(
+        format_text_as_spoiler(
+            summary="Посмотреть спецификацию эксперимента в формате yaml",
+            text=yaml_exp_spec_string
+        )
+    )
+    md.append("\n### 1.2 Конфигурация пайплайна")
+    md.append(
+        format_text_as_spoiler(
+            summary="Посмотреть кнфигурацию пайплайна  в формате yaml",
+            text=yaml_pl_conf_string
+        )
+    )
+
+    md.append("## 2. Производительность и ресурсы")
+    md.append(
+        f"* **Длительность аудио (`audio_time`):** {format_float(audio_time, ' сек')}"
+    )
+    md.append(
+        f"* **Время обработки (`proc_time`):** {format_float(proc_time, ' сек')}"
+    )
+    md.append(f"* **Фактор реального времени (`RTF`):** {rtf_str}")
+    md.append(
+        f"* **Пиковое потребление ОЗУ, МБ:** "
+        f"{format_float(pl_res_exp.total_ram)}"
+    )
+
+    seg_mark_count_str = format_int(len(pl_res_exp.markup_segments))
+    seg_hyp_count_str = format_int(len(pl_res_exp.markup_segments))
+    md.append(f"* **Количество сегментов речи в эталоне:** {seg_mark_count_str}")
+    md.append(f"* **Количество сегментов речи в гипотезе:** {seg_hyp_count_str}")
+
+    # --- СЕКЦИЯ ДИАРИЗАЦИИ ---
+    md.append("\n## 3. Метрики диаризации")
+    if metric_der is None:
+        md.append("*Метрики диаризации не рассчитывались в данном эксперименте.*")
+    else:
+        md.append("\n### Абсолютные показатели времени ошибок (в секундах)")
+        md.append(
+            f"* **Базовое время эталона (пофреймовое), сек:** "
+            f"{format_float(metric_der.total_ref_speech_time_frames)}"
+        )
+        md.append(
+            f"* **Базовое время эталона (посегментное), сек:** "
+            f"{format_float(metric_der.total_ref_speech_time_segments)}"
+        )
+        md.append(
+            f"* **Суммарное время ошибок (Total Error Time), сек:** "
+            f"{format_float(metric_der.total_error_time)}"
+        )
+        md.append(
+            f"    * Время путаницы спикеров (`confusion_time`), сек: "
+            f"{format_float(metric_der.confusion_time)}"
+        )
+        md.append(
+            f"    * Время пропущенной речи (`missed_speech_time`), сек: "
+            f"{format_float(metric_der.missed_speech_time)}"
+        )
+        md.append(
+            f"    * Время ложной тревоги (`false_alarm_time`), сек: "
+            f"{format_float(metric_der.false_alarm_time)}"
+        )
+        md.append(
+            f"    * Время несоответствия спикеров (`speaker_mismatch_time`), сек: "
+            f"{format_float(metric_der.speaker_mismatch_time)}"
+        )
+
+        md.append("\n### Пофреймовый анализ ошибок (Frame-based Rates)")
+        # :--- левый край для текста, ---: правый край для чисел
+        md.append(
+            "| Режим оценки | DER ↓ | SCR (Confusion) ↓ | MSR (Miss) ↓ | FAR (False Alarm) ↓ |"
+        )
+        md.append("| :--- | ---: | ---: | ---: | ---: |")
+        md.append(
+            f"| **Oracle VAD** | {format_pct(metric_der.der_oracle_vad)} "
+            f"| {format_pct(metric_der.scr_oracle_vad)} "
+            f"| {format_pct(metric_der.msr_oracle_vad)} "
+            f"| {format_pct(metric_der.far_oracle_vad)} |"
+        )
+        md.append(
+            f"| **Evaluated VAD** | {format_pct(metric_der.der_evaluated_vad)} "
+            f"| {format_pct(metric_der.scr_evaluated_vad)} "
+            f"| {format_pct(metric_der.msr_evaluated_vad)} "
+            f"| {format_pct(metric_der.far_evaluated_vad)} |"
+        )
+
+        md.append(
+            "\n### Посегментный анализ несоответствий (Segment-based Rates)"
+        )
+        md.append("| Режим оценки | SMR (Speaker Mismatch Rate) ↓ |")
+        md.append("| :--- | ---: |")
+        md.append(
+            f"| **Oracle VAD** | {format_pct(metric_der.smr_oracle_vad)} |"
+        )
+        md.append(
+            f"| **Evaluated VAD** | {format_pct(metric_der.smr_evaluated_vad)} |"
+        )
+
+    # --- СЕКЦИЯ ASR ---
+    md.append("\n## 4. Метрики распознавания текста (ASR Metrics)")
+    if metric_wer is None:
+        md.append("*Метрики ASR не рассчитывались в данном эксперименте.*")
+    else:
+        # Таблица WER
+        md.append("\n### Пословная ошибка (Word Error Rate - WER)")
+        md.append(
+            "| Режим оценки | WER ↓ | Ошибки (Всего) | Подстановки (S) | Выпадения (D) "
+            "| Вставки (I) | Всего слов в GT |"
+        )
+        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+
+        if metric_wer is not None:
+            sub = metric_wer.wer_oracle_vad.substitutions
+            del_val = metric_wer.wer_oracle_vad.deletions
+            ins = metric_wer.wer_oracle_vad.insertions
+            total_err = sub + del_val + ins
+            gt_words = metric_wer.wer_oracle_vad.gt_words_count
+            wer_val = metric_wer.wer_oracle_vad.wer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_words} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+        if metric_wer is not None:
+            sub = metric_wer.wer_evaluated_vad.substitutions
+            del_val = metric_wer.wer_evaluated_vad.deletions
+            ins = metric_wer.wer_evaluated_vad.insertions
+            total_err = sub + del_val + ins
+            gt_words = metric_wer.wer_evaluated_vad.gt_words_count
+            wer_val = metric_wer.wer_evaluated_vad.wer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_words} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+
+        # Таблица CER
+        md.append("\n### Посимвольная ошибка (Character Error Rate - CER)")
+        md.append(
+            "| Режим оценки | CER ↓ | Ошибки (Всего) | Подстановки (S) | Выпадения (D) "
+            "| Вставки (I) | Всего знаков в GT |"
+        )
+        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+
+        if metric_wer is not None:
+            sub = metric_wer.cer_oracle_vad.substitutions
+            del_val = metric_wer.cer_oracle_vad.deletions
+            ins = metric_wer.cer_oracle_vad.insertions
+            total_err = sub + del_val + ins
+            gt_chars = metric_wer.cer_oracle_vad.gt_chars_count
+            cer_val = metric_wer.cer_oracle_vad.cer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_chars} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+        if metric_wer is not None:
+            sub = metric_wer.cer_evaluated_vad.substitutions
+            del_val = metric_wer.cer_evaluated_vad.deletions
+            ins = metric_wer.cer_evaluated_vad.insertions
+            total_err = sub + del_val + ins
+            gt_chars = metric_wer.cer_evaluated_vad.gt_chars_count
+            cer_val = metric_wer.cer_evaluated_vad.cer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_chars} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+
+    # Запись в файл
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(md) + "\n")
+
+
+def main() -> None:
+    """Точка входа для тестирования"""
+    exp_id = "20260724-222538_unknown_dcentr_sil_gig3pu8_3deres"
+    # exp_id = "20260724-222614_unknown_dcentr_sil_gig3pu8_3deres"
+
+    # Проверяем наличие сохраненного результата эксперимента для отладки расчетов метрик
+    # runs_dir_path = EXP_RUNS_BASE_DIR / exp_id
+    runs_dir_path = EXP_REPORTS_BASE_DIR
+    if not runs_dir_path.exists():
+        # Сохраненных результатов нет
+        print(f"Не найдены результаты эксперимента: {exp_id}")
+        return
+    # Сохраненные результаты есть
+    pl_res_exp = load_plres_exp_from_yaml(exp_id = exp_id)
+    metric_wer = load_metrics_wer_from_yaml(exp_id = exp_id)
+    metric_der = load_metrics_der_from_yaml(exp_id = exp_id)
+    print(f"Загружены результаты эксперимента: {exp_id}")
+    if pl_res_exp is None:
+        raise ValueError(f"Не найдены результаты эксперимента: {exp_id}")
+
+    generate_markdown_report(
+        pl_res_exp = pl_res_exp,
+        metric_wer = metric_wer,
+        metric_der = metric_der,
+        # output_path = str(runs_dir_path / EXP_SINGLE_REPORT_FILE_NAME)
+        output_path = str(runs_dir_path / (exp_id + ".md"))
+    )
+
+    print("Отчет готов")
+
+if __name__ == "__main__":
+    main()

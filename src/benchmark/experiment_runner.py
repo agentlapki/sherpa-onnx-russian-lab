@@ -1,6 +1,5 @@
 """Модуль с раннером бенчмарков"""
 # Запуск: PYTHONPATH=src python src/benchmark/experiment_runner.py
-from dataclasses import asdict
 from pathlib import Path
 from config import PipelineType, PipelineConfig, config
 from pipeline_vad import (
@@ -8,8 +7,8 @@ from pipeline_vad import (
     CentroidDiarizationPipeline,
 )
 import common_utils
+from benchmark.dataset_entities import AudioSegmentMarkup
 from benchmark.dataset_storage import (
-    AudioSegmentMarkup,
     load_scenario_from_yaml,
     load_markup_from_yaml,
 )
@@ -58,6 +57,7 @@ class ExperimentRunner:
             pl_config.vad.use_oracle = exp_spec.use_oracle_vad
             pl_config.asr.use_oracle = exp_spec.use_oracle_asr
             pl_config.diar_vad.use_oracle = exp_spec.use_oracle_diarization
+            pl_config.diar_vad.speaker_repo_type = exp_spec.speaker_repo_type
             pl_config.runtime.pipeline_type = exp_spec.pipeline_type
         else:
             pl_config = config.get_new_pipeline_config()
@@ -66,7 +66,7 @@ class ExperimentRunner:
 
     def get_result_exp_id(self, plres: PipelineResultExperiment) -> str:
         """Конструирует имя папки на основе данных из результатов эксперимента"""
-        time = plres.start_time.strftime("%Y%m%d_%H%M%S")
+        time = plres.start_time.strftime("%Y%m%d-%H%M%S")
         dataset = plres.exp_spec.dataset_view
         pl_type = plres.pl_config.runtime.pipeline_type.value
         vad = plres.pl_config.vad.model_short_name
@@ -79,8 +79,11 @@ class ExperimentRunner:
         """Запуск одной конкретной конфигурации на всем датасете."""
         results: list[PipelineResultExperiment] = []
         print(f"Начинаем перебор и запуск всех experiment_specs, {len(self.experiment_specs)} штук")
+        curr_exp_number = 0
         for exp_spec in self.experiment_specs:
+            curr_exp_number += 1
             print(f"Начинаем бенчмарк: {exp_spec.spec_id}")
+            print(f"Эксперимент {curr_exp_number} из {len(self.experiment_specs)}")
             audio_path = exp_spec.audio_path
             print(f"Путь к аудио: {audio_path}")
 
@@ -108,7 +111,7 @@ class ExperimentRunner:
                 if seg.speaker:
                     print(f"[{ts_start}-{ts_end}] {seg.speaker.name}: {seg.text}")
                 else:
-                    print(f"[{ts_start}-{ts_end}] {seg.text}")
+                    print(f"[{ts_start}-{ts_end}] Unknown: {seg.text}")
             # Конвертирует результат пайплайна в PipelineResultExperiment
             pipeline_result_exp = PipelineResultExperiment(**pl.pipeline_result.__dict__)
             pipeline_result_exp.exp_spec = exp_spec

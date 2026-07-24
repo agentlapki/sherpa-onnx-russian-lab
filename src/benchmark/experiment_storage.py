@@ -6,16 +6,19 @@
 # 20260701_170328_all_asr_oracle_gigaam3
 # 20260701_170328_2dia_dcentr_oracle_oracle_3deres
 # 20260701_170328_4round_dcentr_oracle_gigaam3_3deres
-# Путь к папке хранения: benchmark/runs
+# Путь к папке хранения: experiments/runs
 # Содержимое папки:
 # exp_spec.yaml
-# pl_result.yaml
+# pl_result_exp.yaml
 # metrics_wer.yaml
 # metrics_der.yaml
+# exp_rep.md - отчет по одному эксперименту
+# Путь к папке хранения итоговых отчетов: experiments/reports
+# exp_summary.md - отчет по группе экспериментов
 from pathlib import Path
 import dataclasses
 from enum import Enum
-from typing import Type, TypeVar
+from typing import Type, TypeVar, Any
 from datetime import datetime
 import yaml
 from config import PipelineConfig, BASE_DIR
@@ -28,13 +31,16 @@ from benchmark.experiment_entities import (
 
 EXP_BASE_DIR = BASE_DIR / "experiments"
 EXP_RUNS_BASE_DIR = EXP_BASE_DIR / "runs"
+EXP_REPORTS_BASE_DIR = EXP_BASE_DIR / "reports"
 EXP_SPEC_FILE_NAME = "exp_spec.yaml"
-PL_RESULT_FILE_NAME = "pl_result.yaml"
+PL_RESULT_FILE_NAME = "pl_result_exp.yaml"
 METRICS_WER_FILE_NAME = "metrics_wer.yaml"
 METRICS_DER_FILE_NAME = "metrics_der.yaml"
+EXP_SINGLE_REPORT_FILE_NAME = "exp_single_rep.md"
+EXP_SUMMARY_REPORT_FILE_NAME = "exp_summary_rep.md"
 
 # --- Сериализаторы для вложенных классов PipilineResult ---
-def _serialize_pl_config(pl_config: PipelineConfig) -> dict | None:
+def serialize_pl_config(pl_config: PipelineConfig) -> dict[str, Any] | None:
     """
     Сериализует PipelineConfig и все его вложенные плоские подконфиги.
     Автоматически обрабатывает Enum-значения.
@@ -42,7 +48,7 @@ def _serialize_pl_config(pl_config: PipelineConfig) -> dict | None:
     if pl_config is None:
         return None
 
-    pl_config_dict = {}
+    pl_config_dict: dict[str, Any] = {}
 
     # Проходим по всем полям главного конфига (runtime, vad, asr и т.д.)
     for field in dataclasses.fields(pl_config):
@@ -103,7 +109,7 @@ def _serialize_speakers(speakers: list[Speaker]) -> list[dict]:
 
         spk_dict = dataclasses.asdict(speaker)
         # Удаляем тяжелый numpy-массив эмбеддингов
-        spk_dict.pop("embedding", None)
+        spk_dict.pop("embeddings", None)
 
         serialized_speakers.append(spk_dict)
 
@@ -146,11 +152,12 @@ def export_pipeline_result_to_yaml(pl_result: PipelineResultExperiment) -> None:
         "start_time": pl_result.start_time.isoformat(),
         "proc_time": pl_result.proc_time,
         "total_ram_mb": pl_result.total_ram,
+        "audio_time": pl_result.audio_time,
         "sherpa_version": pl_result.sherpa_version,
 
         # 2. Конфигурация пайплайна
         "exp_id": pl_result.exp_id,
-        "pl_config": _serialize_pl_config(pl_result.pl_config),
+        "pl_config": serialize_pl_config(pl_result.pl_config),
 
         # 3. Информация о файле
         "file": _serialize_audio_file(pl_result.file),
@@ -308,18 +315,17 @@ def load_pipeline_result_from_yaml(exp_id: str) -> PipelineResultExperiment:
         markup_segments=markup_segments,
         start_time=start_time,
         proc_time=raw_data.get("proc_time"),
+        audio_time=raw_data.get("audio_time"),
         total_ram=raw_data.get("total_ram_mb"),  # Маппим старое имя ключа в поле класса
         sherpa_version=raw_data.get("sherpa_version"),
         exp_id = raw_data.get("exp_id"),
     )
 
-def export_experiment_spec_to_yaml(exp_id: str, exp_spec: ExperimentSpec) -> None:
+def serialize_experiment_spec(exp_spec: ExperimentSpec) -> dict[str, Any]:
     """
-    Экспортирует объект ExperimentSpec в YAML-файл.
+    Сериализует объект ExperimentSpec в словарь.
     Корректно обрабатывает типы Path и Enum.
     """
-    file_path = EXP_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
-
     # Превращаем в плоский словарь «в лоб»
     spec_dict = dataclasses.asdict(exp_spec)
 
@@ -331,16 +337,20 @@ def export_experiment_spec_to_yaml(exp_id: str, exp_spec: ExperimentSpec) -> Non
         # Конвертируем Enum в строковые значения
         if isinstance(value, Enum):
             spec_dict[key] = value.value
+    return spec_dict
 
+def export_experiment_spec_to_yaml(exp_id: str, exp_spec: ExperimentSpec) -> None:
+    """
+    Экспортирует объект ExperimentSpec в YAML-файл.
+    Корректно обрабатывает типы Path и Enum.
+    """
+    spec_dict = serialize_experiment_spec(exp_spec=exp_spec)
+
+    file_path = EXP_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
     file_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(file_path, "w", encoding="utf-8") as f:
-        yaml.safe_dump(
-            spec_dict,
-            f,
-            allow_unicode=True,
-            sort_keys=False
-        )
+        yaml.safe_dump(spec_dict, f, allow_unicode=True, sort_keys=False)
 
 def load_experiment_spec_from_yaml(exp_id: str) -> ExperimentSpec | None:
     """

@@ -295,7 +295,7 @@ def print_grouped_error_timeline(
 
     if pl_res_exp.markup_segments is None:
         raise ValueError(
-            "Необходимо наличие обоих объектов: pl_res_exp.markup_segments и pl_res_exp.segments"
+            "Необходимо наличие объекта: pl_res_exp.markup_segments"
         )
     total_ref_segments = len(pl_res_exp.markup_segments)
 

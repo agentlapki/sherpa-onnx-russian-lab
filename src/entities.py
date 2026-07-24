@@ -77,5 +77,6 @@ class PipelineResult:
     markup_segments: list[AudioSegment] | None = None
     start_time: datetime  = datetime.now()  # Время запуска пайплайна
     proc_time: float | None = None          # Время работы пайплайна
+    audio_time: float | None = None         # Длина аудио
     total_ram: float | None = None          # Объем занимаемой памяти в ОЗУ, в МБ
     sherpa_version: str | None = None       # Номер версии пакета sherpa_onnx
