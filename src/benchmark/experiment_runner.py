@@ -69,9 +69,18 @@ class ExperimentRunner:
         time = plres.start_time.strftime("%Y%m%d-%H%M%S")
         dataset = plres.exp_spec.dataset_view
         pl_type = plres.pl_config.runtime.pipeline_type.value
-        vad = plres.pl_config.vad.model_short_name
-        asr = plres.pl_config.asr.model_short_name
-        embed = plres.pl_config.embed.model_short_name
+        if plres.pl_config.vad.use_oracle:
+            vad = "vadorc"
+        else:
+            vad = plres.pl_config.vad.model_short_name
+        if plres.pl_config.asr.use_oracle:
+            asr = "asrorc"
+        else:
+            asr = plres.pl_config.asr.model_short_name
+        if plres.pl_config.diar_vad.use_oracle:
+            embed = "emborc"
+        else:
+            embed = plres.pl_config.embed.model_short_name
         exp_id = f"{time}_{dataset}_{pl_type}_{vad}_{asr}_{embed}"
         return exp_id
 

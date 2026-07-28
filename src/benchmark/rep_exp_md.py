@@ -2,6 +2,8 @@
 # Запуск: PYTHONPATH=src python src/benchmark/rep_exp_md.py
 import os
 from typing import Any
+from pathlib import Path
+import re
 import yaml
 from benchmark.experiment_storage import (
     EXP_RUNS_BASE_DIR,
@@ -16,6 +18,7 @@ from benchmark.experiment_entities import PipelineResultExperiment, MetricExpWER
 
 # Константа для пустых или отсутствующих значений в таблицах
 EMPTY_CELL: str = "-"
+MAX_WIDTH = 60
 
 
 def format_pct(value: float | None) -> str:
@@ -25,7 +28,7 @@ def format_pct(value: float | None) -> str:
     # Если метрика в долях (0.1532), переводим в проценты (15.3200%)
     # Если в вашем раннере они уже в диапазоне 0-100, уберите умножение на 100
     val_to_format = value * 100.0 if value <= 1.0 else value
-    return f"{val_to_format:.4f}%"
+    return f"{val_to_format:.2f}%"
 
 
 def format_float(value: float | None, suffix: str = "") -> str:
@@ -93,6 +96,79 @@ def get_pl_conf_yaml_str(pl_res_exp: PipelineResultExperiment) -> str:
 
     return yaml_string
 
+
+def wrap_jiwer_alignment(alignment_str: str, max_width: int = MAX_WIDTH) -> str:
+    """
+    Парсит сырую строку выравнивания jiwer и режет её на блоки по границам
+    слов эталона (REF), соблюдая максимальную длину строки.
+    """
+    # 1. Извлекаем чистые строки REF, HYP и ERR с помощью регулярных выражений
+    ref_match = re.search(r'^REF:\s*(.*)$', alignment_str, re.MULTILINE)
+    hyp_match = re.search(r'^HYP:\s*(.*)$', alignment_str, re.MULTILINE)
+
+    # Строка ошибок идет сразу после HYP, либо ищем её по специфичным символам (S, D, I, пробелы)
+    # Так как у строки ошибок нет префикса, берем строку, следующую за HYP
+    lines = alignment_str.split('\n')
+    err_str = ""
+    for i, line in enumerate(lines):
+        if line.startswith("HYP:"):
+            if i + 1 < len(lines):
+                err_str = lines[i + 1]
+            break
+
+    if not ref_match or not hyp_match:
+        return "Ошибка: не удалось распознать формат выравнивания jiwer."
+
+    ref_str = ref_match.group(1)
+    hyp_str = hyp_match.group(1)
+
+    # Приводим все 3 строки к одной длине на случай скрытых пробелов в конце
+    max_len = max(len(ref_str), len(hyp_str), len(err_str))
+    ref_str = ref_str.ljust(max_len)
+    hyp_str = hyp_str.ljust(max_len)
+    err_str = err_str.ljust(max_len)
+
+    # 2. Поиск заголовка (например, "=== SENTENCE 1 ===")
+    header_match = re.search(r'(=== SENTENCE \d+ ===)', alignment_str)
+    header = header_match.group(1) if header_match else "=== ALIGNMENT ==="
+
+    # 3. Нарезка на синхронные блоки по границам слов в REF
+    output_blocks = [header, ""]
+    start = 0
+
+    while start < max_len:
+        end = start + max_width
+
+        if end >= max_len:
+            end = max_len
+        else:
+            # Ищем ближайший пробел СЛЕВА в строке REF, чтобы не разрывать слова
+            last_space = -1
+            for i in range(end, start, -1):
+                if ref_str[i - 1] == ' ':
+                    last_space = i
+                    break
+
+            # Если пробел найден, режем по нему, иначе жестко по max_width
+            if last_space != -1:
+                end = last_space
+
+        # Вырезаем синхронные фрагменты
+        ref_chunk = ref_str[start:end].rstrip()
+        hyp_chunk = hyp_str[start:end].rstrip()
+        err_chunk = err_str[start:end].rstrip()
+
+        # Формируем текстовый блок
+        output_blocks.append(f"REF: {ref_chunk}")
+        output_blocks.append(f"HYP: {hyp_chunk}")
+        output_blocks.append(f"ERR: {err_chunk}")
+        output_blocks.append("")  # Разделитель между блоками
+
+        start = end
+
+    return "\n".join(output_blocks)
+
+
 def format_text_as_spoiler(summary: str, text: str) -> str:
     """Форматирует саммари и текст как спойлер в Маркдаун"""
     spoiler = (
@@ -132,38 +208,29 @@ def generate_markdown_report(
     md.append(f"> **Спецификация эксперимента:** `{spec_id_str}`")
     md.append(f"> **ID Эксперимента (папка):** `{pl_res_exp.exp_id}`")
 
-    pipeline_type_str = (
-        str(spec.pipeline_type) if spec is not None else "Не указан"
-    )
+    pipeline_type_str = (str(spec.pipeline_type) if spec is not None else "Не указан")
     sherpa_version_str = pl_res_exp.sherpa_version
-    md.append(
-        f"> **Тип пайплайна:** {pipeline_type_str}"
-    )
-    md.append(
-        f"> **Версия sherpa-onnx:** {sherpa_version_str}"
-    )
-
+    md.append(f"> **Тип пайплайна:** {pipeline_type_str}")
+    md.append(f"> **Версия sherpa-onnx:** {sherpa_version_str}")
     md.append(
         f"> **Время запуска эксперимента:** {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
     )
 
-    md.append("\n## 1. Конфигурация")
-    md.append("\n### 1.1 Спецификация эксперимента")
+    md.append("\n## 1. Конфигурация эксперимента и пайплайна")
     md.append(
         format_text_as_spoiler(
-            summary="Посмотреть спецификацию эксперимента в формате yaml",
+            summary="Спецификация эксперимента в формате yaml",
             text=yaml_exp_spec_string
         )
     )
-    md.append("\n### 1.2 Конфигурация пайплайна")
     md.append(
         format_text_as_spoiler(
-            summary="Посмотреть кнфигурацию пайплайна  в формате yaml",
+            summary="Конфигурация пайплайна в формате yaml",
             text=yaml_pl_conf_string
         )
     )
 
-    md.append("## 2. Производительность и ресурсы")
+    md.append("\n## 2. Производительность и ресурсы")
     md.append(
         f"* **Длительность аудио (`audio_time`):** {format_float(audio_time, ' сек')}"
     )
@@ -175,14 +242,168 @@ def generate_markdown_report(
         f"* **Пиковое потребление ОЗУ, МБ:** "
         f"{format_float(pl_res_exp.total_ram)}"
     )
-
     seg_mark_count_str = format_int(len(pl_res_exp.markup_segments))
-    seg_hyp_count_str = format_int(len(pl_res_exp.markup_segments))
+    seg_hyp_count_str = format_int(len(pl_res_exp.segments))
     md.append(f"* **Количество сегментов речи в эталоне:** {seg_mark_count_str}")
     md.append(f"* **Количество сегментов речи в гипотезе:** {seg_hyp_count_str}")
 
+
+    # --- Метрики WER и CER ---
+    md.append("\n## 3. Метрики распознавания текста (ASR Metrics)")
+    if metric_wer is None:
+        md.append("*Метрики ASR не рассчитывались в данном эксперименте.*")
+    else:
+        # Таблица WER
+        md.append("\n### Ошибки по словам (Word Error Rate - WER)")
+        md.append(
+            "| Режим оценки | WER | Ошибки (Всего) | Замены (S) | Удаления (D) "
+            "| Вставки (I) | Слов в GT |"
+        )
+        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+
+        # Если включен режим Оракула VAD
+        if metric_wer.wer_oracle_vad is not None:
+            sub = metric_wer.wer_oracle_vad.substitutions
+            del_val = metric_wer.wer_oracle_vad.deletions
+            ins = metric_wer.wer_oracle_vad.insertions
+            total_err = sub + del_val + ins
+            gt_words = metric_wer.wer_oracle_vad.gt_words_count
+            wer_val = metric_wer.wer_oracle_vad.wer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_words} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+
+        # Если режим evaluated
+        if metric_wer.wer_evaluated_vad is not None:
+            sub = metric_wer.wer_evaluated_vad.substitutions
+            del_val = metric_wer.wer_evaluated_vad.deletions
+            ins = metric_wer.wer_evaluated_vad.insertions
+            total_err = sub + del_val + ins
+            gt_words = metric_wer.wer_evaluated_vad.gt_words_count
+            wer_val = metric_wer.wer_evaluated_vad.wer
+
+            md.append(
+                f"| **Evaluated VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_words} |"
+            )
+        else:
+            md.append(
+                f"| **Oracle VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+
+        # Aligment WER
+        # Если включен режим Оракула VAD
+        if metric_wer.wer_oracle_vad is not None:
+            if metric_wer.err_segments_wer is not None:
+                full_alignment = (
+                    "\n".join(
+                        [obj.alignment for obj in metric_wer.err_segments_wer if obj.alignment]
+                    )
+                )
+                full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+                md.append(
+                    format_text_as_spoiler(
+                        summary="Ошибки по словам, по сегментам, подробно",
+                        text=full_alignment
+                    )
+                )
+        # Если режим evaluated
+        if metric_wer.wer_evaluated_vad is not None:
+            if metric_wer.wer_evaluated_vad.alignment is not None:
+                md.append(
+                    format_text_as_spoiler(
+                        summary="Ошибки по словам, подробно",
+                        text=wrap_jiwer_alignment(
+                            alignment_str=metric_wer.wer_evaluated_vad.alignment,
+                            max_width=MAX_WIDTH
+                        )
+                    )
+                )
+
+
+        # Таблица CER
+        md.append("\n### Ошибки по символам (Character Error Rate - CER)")
+        md.append(
+            "| Режим оценки | CER | Ошибки (Всего) | Замены (S) | Удаления (D) "
+            "| Вставки (I) | Знаков в GT |"
+        )
+        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+
+        if metric_wer.cer_oracle_vad is not None:
+            sub = metric_wer.cer_oracle_vad.substitutions
+            del_val = metric_wer.cer_oracle_vad.deletions
+            ins = metric_wer.cer_oracle_vad.insertions
+            total_err = sub + del_val + ins
+            gt_chars = metric_wer.cer_oracle_vad.gt_chars_count
+            cer_val = metric_wer.cer_oracle_vad.cer
+
+            md.append(
+                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_chars} |"
+            )
+        else:
+            md.append(
+                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+        if metric_wer.cer_evaluated_vad is not None:
+            sub = metric_wer.cer_evaluated_vad.substitutions
+            del_val = metric_wer.cer_evaluated_vad.deletions
+            ins = metric_wer.cer_evaluated_vad.insertions
+            total_err = sub + del_val + ins
+            gt_chars = metric_wer.cer_evaluated_vad.gt_chars_count
+            cer_val = metric_wer.cer_evaluated_vad.cer
+
+            md.append(
+                f"| **Evaluated VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| {ins} | {gt_chars} |"
+            )
+        else:
+            md.append(
+                f"| **Oracle VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
+            )
+
+        # Aligment CER
+        # Если включен режим Оракула VAD
+        if metric_wer.cer_oracle_vad is not None:
+            if metric_wer.err_segments_cer is not None:
+                full_alignment = (
+                    "\n".join(
+                        [obj.alignment for obj in metric_wer.err_segments_cer if obj.alignment]
+                    )
+                )
+                full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+                md.append(
+                    format_text_as_spoiler(
+                        summary="Ошибки по символам, по сегментам, подробно",
+                        text=full_alignment
+                    )
+                )
+        # Если режим evaluate
+        if metric_wer.cer_evaluated_vad is not None:
+            if metric_wer.cer_evaluated_vad.alignment is not None:
+                md.append(
+                    format_text_as_spoiler(
+                        summary="Ошибки по символам, подробно",
+                        text=wrap_jiwer_alignment(
+                            alignment_str=metric_wer.cer_evaluated_vad.alignment,
+                            max_width=MAX_WIDTH
+                        )
+                    )
+                )
+
+
     # --- СЕКЦИЯ ДИАРИЗАЦИИ ---
-    md.append("\n## 3. Метрики диаризации")
+    md.append("\n## 4. Метрики диаризации")
     if metric_der is None:
         md.append("*Метрики диаризации не рассчитывались в данном эксперименте.*")
     else:
@@ -247,96 +468,6 @@ def generate_markdown_report(
             f"| **Evaluated VAD** | {format_pct(metric_der.smr_evaluated_vad)} |"
         )
 
-    # --- СЕКЦИЯ ASR ---
-    md.append("\n## 4. Метрики распознавания текста (ASR Metrics)")
-    if metric_wer is None:
-        md.append("*Метрики ASR не рассчитывались в данном эксперименте.*")
-    else:
-        # Таблица WER
-        md.append("\n### Пословная ошибка (Word Error Rate - WER)")
-        md.append(
-            "| Режим оценки | WER ↓ | Ошибки (Всего) | Подстановки (S) | Выпадения (D) "
-            "| Вставки (I) | Всего слов в GT |"
-        )
-        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
-
-        if metric_wer is not None:
-            sub = metric_wer.wer_oracle_vad.substitutions
-            del_val = metric_wer.wer_oracle_vad.deletions
-            ins = metric_wer.wer_oracle_vad.insertions
-            total_err = sub + del_val + ins
-            gt_words = metric_wer.wer_oracle_vad.gt_words_count
-            wer_val = metric_wer.wer_oracle_vad.wer
-
-            md.append(
-                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_words} |"
-            )
-        else:
-            md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
-        if metric_wer is not None:
-            sub = metric_wer.wer_evaluated_vad.substitutions
-            del_val = metric_wer.wer_evaluated_vad.deletions
-            ins = metric_wer.wer_evaluated_vad.insertions
-            total_err = sub + del_val + ins
-            gt_words = metric_wer.wer_evaluated_vad.gt_words_count
-            wer_val = metric_wer.wer_evaluated_vad.wer
-
-            md.append(
-                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_words} |"
-            )
-        else:
-            md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
-
-        # Таблица CER
-        md.append("\n### Посимвольная ошибка (Character Error Rate - CER)")
-        md.append(
-            "| Режим оценки | CER ↓ | Ошибки (Всего) | Подстановки (S) | Выпадения (D) "
-            "| Вставки (I) | Всего знаков в GT |"
-        )
-        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
-
-        if metric_wer is not None:
-            sub = metric_wer.cer_oracle_vad.substitutions
-            del_val = metric_wer.cer_oracle_vad.deletions
-            ins = metric_wer.cer_oracle_vad.insertions
-            total_err = sub + del_val + ins
-            gt_chars = metric_wer.cer_oracle_vad.gt_chars_count
-            cer_val = metric_wer.cer_oracle_vad.cer
-
-            md.append(
-                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_chars} |"
-            )
-        else:
-            md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
-        if metric_wer is not None:
-            sub = metric_wer.cer_evaluated_vad.substitutions
-            del_val = metric_wer.cer_evaluated_vad.deletions
-            ins = metric_wer.cer_evaluated_vad.insertions
-            total_err = sub + del_val + ins
-            gt_chars = metric_wer.cer_evaluated_vad.gt_chars_count
-            cer_val = metric_wer.cer_evaluated_vad.cer
-
-            md.append(
-                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_chars} |"
-            )
-        else:
-            md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
 
     # Запись в файл
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
@@ -346,33 +477,38 @@ def generate_markdown_report(
 
 def main() -> None:
     """Точка входа для тестирования"""
-    exp_id = "20260724-222538_unknown_dcentr_sil_gig3pu8_3deres"
-    # exp_id = "20260724-222614_unknown_dcentr_sil_gig3pu8_3deres"
+    # exp_id_list = [
+    #     "20260724-222538_unknown_dcentr_sil_gig3pu8_3deres",
+    #     "20260724-222614_unknown_dcentr_sil_gig3pu8_3deres"
+    # ]
+    exp_id_list = [entry.name for entry in EXP_RUNS_BASE_DIR.iterdir() if entry.is_dir()]
 
-    # Проверяем наличие сохраненного результата эксперимента для отладки расчетов метрик
-    # runs_dir_path = EXP_RUNS_BASE_DIR / exp_id
-    runs_dir_path = EXP_REPORTS_BASE_DIR
-    if not runs_dir_path.exists():
-        # Сохраненных результатов нет
-        print(f"Не найдены результаты эксперимента: {exp_id}")
-        return
-    # Сохраненные результаты есть
-    pl_res_exp = load_plres_exp_from_yaml(exp_id = exp_id)
-    metric_wer = load_metrics_wer_from_yaml(exp_id = exp_id)
-    metric_der = load_metrics_der_from_yaml(exp_id = exp_id)
-    print(f"Загружены результаты эксперимента: {exp_id}")
-    if pl_res_exp is None:
-        raise ValueError(f"Не найдены результаты эксперимента: {exp_id}")
+    for exp_id in exp_id_list:
+        # Проверяем наличие сохраненного результата эксперимента для отладки расчетов метрик
+        runs_dir_path = EXP_RUNS_BASE_DIR / exp_id
+        print(f"Начинаем генерацию отчета для эксперимента: {exp_id}")
+        # runs_dir_path = EXP_REPORTS_BASE_DIR
+        if not runs_dir_path.exists():
+            # Сохраненных результатов нет
+            print(f"Не найдены результаты эксперимента: {exp_id}")
+            continue
+        # Сохраненные результаты есть
+        pl_res_exp = load_plres_exp_from_yaml(exp_id = exp_id)
+        metric_wer = load_metrics_wer_from_yaml(exp_id = exp_id)
+        metric_der = load_metrics_der_from_yaml(exp_id = exp_id)
+        print(f"Загружены результаты эксперимента: {exp_id}")
+        if pl_res_exp is None:
+            raise ValueError(f"Не найдены результаты эксперимента: {exp_id}")
 
-    generate_markdown_report(
-        pl_res_exp = pl_res_exp,
-        metric_wer = metric_wer,
-        metric_der = metric_der,
-        # output_path = str(runs_dir_path / EXP_SINGLE_REPORT_FILE_NAME)
-        output_path = str(runs_dir_path / (exp_id + ".md"))
-    )
+        generate_markdown_report(
+            pl_res_exp = pl_res_exp,
+            metric_wer = metric_wer,
+            metric_der = metric_der,
+            output_path = str(runs_dir_path / EXP_SINGLE_REPORT_FILE_NAME)
+            # output_path = str(runs_dir_path / (exp_id + ".md"))
+        )
 
-    print("Отчет готов")
+        print("Отчет готов")
 
 if __name__ == "__main__":
     main()

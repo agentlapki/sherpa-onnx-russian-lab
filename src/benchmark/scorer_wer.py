@@ -131,6 +131,7 @@ def calc_wer_total(pl_res_exp: PipelineResultExperiment) -> MetricExpWER:
     """
     Рассчитывает общие и построчные метрики WER и CER для pl_res_exp или exp_id
     Построчные метрики рассчитываем только при включеном Оракуле VAD, из за выравнивания строк
+    Alignment для всего корпуса считается только при включеном Оракуле VAD
     """
     references: list[str] = []
     hypothesis: list[str] = []
@@ -145,29 +146,31 @@ def calc_wer_total(pl_res_exp: PipelineResultExperiment) -> MetricExpWER:
     for seg in pl_res_exp.segments:
         hypothesis.append(seg.text if seg.text is not None else "")
 
+    # Нормализуем тексты эталона и гипотезы
     clean_ref = base_transformation(references)
     clean_hyp = base_transformation(hypothesis)
 
     # Рассчет общих метрик
+    if pl_res_exp.exp_spec is None:
+        raise ValueError("Необходимо наличие объекта pl_res_exp.exp_spec")
+    use_align_common = not pl_res_exp.exp_spec.use_oracle_vad
     exp_wer = calc_wer(
         clean_ref = " ".join(clean_ref),
         clean_hyp = " ".join(clean_hyp),
         obj_id = pl_res_exp.exp_id,
-        use_align = False
+        use_align = use_align_common
     )
 
     exp_cer = calc_cer(
         clean_ref = " ".join(clean_ref),
         clean_hyp = " ".join(clean_hyp),
         obj_id = pl_res_exp.exp_id,
-        use_align = False
+        use_align = use_align_common
     )
 
     err_segments_wer: list[MetricWER] | None = None
     err_segments_cer: list[MetricCER] | None = None
 
-    if pl_res_exp.exp_spec is None:
-        raise ValueError("Необходимо наличие объекта pl_res_exp.exp_spec")
     if pl_res_exp.exp_spec.use_oracle_vad:
         # Расчет метрик для фраз с ошибками, только при включенном Оракуле VAD
         err_segments_wer = []

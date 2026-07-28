@@ -4,7 +4,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import os
-from enum import Enum, auto
+from enum import Enum
 from typing import Any
 import yaml
 
@@ -40,13 +40,13 @@ AUDIO_PATH_ORACLE_EMPTY = "oracle:empty"
 class PipelineType(Enum):
     """Содержит типы пайплайнов"""
     ASR_PIPELINE = "asr"
-    CENTRIOD_DIARIZ_PIPELINE = "dcentr"
+    CENTRIOD_DIARIZ_PIPELINE = "vadcentr"
 
 class SpeakerResolvingMode(Enum):
     """Возможные способы диаризации"""
-    NONE = auto()       # Без диаризации
-    ORACLE = auto()     # Режим Оракула
-    VAD_SIMPLE_CENTROID = auto()   # Cравнение эмбеддингов с центроидами по порогу
+    NONE = "none"       # Без диаризации
+    ORACLE = "oracle"     # Режим Оракула
+    VAD_SIMPLE_CENTROID = "vadcentr"   # Cравнение эмбеддингов с центроидами по порогу
 
 class SpeakerRepoType(Enum):
     """Варианты репозитария спикеров"""

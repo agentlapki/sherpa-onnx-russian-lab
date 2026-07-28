@@ -2,9 +2,12 @@
 Модуль рассчитывает метрики распознавания речи:
 - DER (Diarization Error Rate) - Показывает общую точность. Помогает сразу отсеять слабые модели.
 """
+import itertools
 from collections import defaultdict
 from entities import AudioSegment
-from benchmark.experiment_entities import PipelineResultExperiment, MetricExpDER
+from benchmark.experiment_entities import (
+    PipelineResultExperiment, MetricExpDER, FrameGroupErrorInfo,
+)
 
 def get_speaker_mapping(
     reference: list[AudioSegment],
@@ -239,6 +242,17 @@ def calculate_frame_based_der(
 
     if pl_res_exp.exp_spec is None:
         raise ValueError("Необходимо наличие объекта pl_res_exp.exp_spec")
+
+    if error_types:
+        # Если создан список ошибок по фреймам, тосчитаем его в сгруппированном виде
+        frame_grouped_errors = prepear_grouped_error_timeline_data(
+            markup_segments=pl_res_exp.markup_segments,
+            frame_errors=error_types,
+            frame_step=frame_step
+        )
+    else:
+        frame_grouped_errors = None
+
     if pl_res_exp.exp_spec.use_oracle_vad:
         return MetricExpDER(
             obj_id = str(pl_res_exp.exp_id),
@@ -258,7 +272,8 @@ def calculate_frame_based_der(
             # Метрика DER
             der_oracle_vad = der,
             # Пофреймовый список типов ошибок
-            error_types = error_types
+            # error_types = error_types,
+            frame_errors=frame_grouped_errors
         )
     else:
         return MetricExpDER(
@@ -279,109 +294,71 @@ def calculate_frame_based_der(
             # Метрика DER
             der_evaluated_vad = der,
             # Пофреймовый список типов ошибок
-            error_types = error_types
+            # error_types = error_types,
+            frame_errors=frame_grouped_errors
         )
 
 
-def print_grouped_error_timeline(
-    pl_res_exp: PipelineResultExperiment,
-    error_types: list[str],
-    frame_step: float = 0.1
-) -> None:
-    """Выводит в консоль детальный отчет об ошибках по фреймам"""
-    print("=== СГРУППИРОВАННЫЙ ТАЙМЛАЙН ОШИБОК ===")
+def prepear_grouped_error_timeline_data(
+    markup_segments: list[AudioSegment],
+    frame_errors: list[str],
+    frame_step: float
+) -> list[FrameGroupErrorInfo]:
+    """Подготавливает список сгруппированных данных об ошибках по фреймам"""
+    # Гарантируем, что сегменты отсортированы по времени начала
+    sorted_segments = sorted(markup_segments, key=lambda s: s.start_time)
 
-    current_ref_idx = 0
+    # 1. Обогащаем каждый фрейм информацией о его сегменте
+    # Формат: (индекс_фрейма, тип_ошибки, индекс_аудио_сегмента или None)
+    enriched_frames: list[tuple[int, str, int | None]] = []
 
-    if pl_res_exp.markup_segments is None:
-        raise ValueError(
-            "Необходимо наличие объекта: pl_res_exp.markup_segments"
-        )
-    total_ref_segments = len(pl_res_exp.markup_segments)
-
-    # Переменные для хранения текущего открытого интервала
-    current_error = "OK"
-    current_seg_idx = None
-    current_seg_obj = None
-
-    interval_start_time = 0.0
-    interval_frames_count = 0
-
-    # Вспомогательная функция для красивой печати закрытого интервала
-    def flush_interval(
-        err: str,
-        seg_idx: int | None,
-        seg_obj: AudioSegment | None,
-        start_t: float,
-        count: int
-    ) -> None:
-        if err == "OK" or count == 0:
-            return
-
-        end_t = start_t + (count * frame_step)
-        duration = end_t - start_t
-
-        if seg_idx is not None and seg_obj is not None:
-            # Ошибка внутри сегмента эталона
-            print(
-                f"[{start_t:.1f}s - {end_t:.1f}s] ({duration:.2f}с) | Фреймов: {count} | "
-                f"Ошибка: {err} | Сегмент #{seg_idx + 1} (Спикер: {seg_obj.speaker_id}) | "
-                f"Текст: '{seg_obj.text}'"
-            )
-        else:
-            # Ошибка в тишине (False Alarm)
-            print(
-                f"[{start_t:.1f}s - {end_t:.1f}s] ({duration:.2f}с) | Фреймов: {count} | "
-                f"Ошибка: {err} | ВНЕ РАЗМЕТКИ (Тишина)"
-            )
-
-    # Основной цикл по всем фреймам
-    for frame_idx, error in enumerate(error_types):
+    # Находим соответствие индекса фрейма и ИД аудиосегмента
+    segment_idx = 0
+    num_segments = len(sorted_segments)
+    for frame_idx, error_type in enumerate(frame_errors):
+        # Вычисляем физическое время центра (или начала) фрейма
         frame_time = frame_idx * frame_step
+        current_segment_idx: int | None = None
+        # Двигаем указатель сегментов вперед, если текущий фрейм уже перерос по времени прошлые
+        # сегменты
+        while segment_idx < num_segments and sorted_segments[segment_idx].end_time <= frame_time:
+            segment_idx += 1
+        # Проверяем, попадает ли фрейм в текущий сегмент
+        if segment_idx < num_segments:
+            seg = sorted_segments[segment_idx]
+            if seg.start_time <= frame_time < seg.end_time:
+                current_segment_idx = segment_idx
+        enriched_frames.append((frame_idx, error_type, current_segment_idx))
 
-        # 1. Двигаем указатель эталона (двух указателей)
-        while (current_ref_idx < total_ref_segments and
-               pl_res_exp.markup_segments[current_ref_idx].end_time <= frame_time):
-            current_ref_idx += 1
+    # 2. Группировка с помощью itertools.groupby по составному ключу
+    report_items: list[FrameGroupErrorInfo] = []
 
-        # 2. Определяем контекст текущего фрейма
-        # in_segment = False
-        seg_idx = None
-        seg_obj = None
+    for (error_type, seg_idx), group in itertools.groupby(
+            enriched_frames, key=lambda x: (x[1], x[2] # Возвращает tuple[str, int | None]
+        )
+    ):
+        group_list = list(group)
 
-        if current_ref_idx < total_ref_segments:
-            possible_seg = pl_res_exp.markup_segments[current_ref_idx]
-            if possible_seg.start_time <= frame_time < possible_seg.end_time:
-                # in_segment = True
-                seg_idx = current_ref_idx
-                seg_obj = possible_seg
+        first_frame_idx = group_list[0][0]
+        last_frame_idx = group_list[-1][0]
+        frame_count = len(group_list)
 
-        # 3. ЛОГИКА ГРУППИРОВКИ
-        # Интервал продолжается, если совпадает и тип ошибки, и контекст сегмента
-        if error == current_error and seg_idx == current_seg_idx:
-            interval_frames_count += 1
-        else:
-            # Контекст изменился! Сначала сбрасываем старый накопленный интервал
-            flush_interval(
-                current_error,
-                current_seg_idx,
-                current_seg_obj,
-                interval_start_time,
-                interval_frames_count
+        # Расчет таймингов для всей серии подряд идущих одинаковых ошибок
+        start_time = first_frame_idx * frame_step
+        end_time = (last_frame_idx + 1) * frame_step
+        duration = frame_count * frame_step
+
+        report_items.append(
+            FrameGroupErrorInfo(
+                error_type=error_type,
+                start_time=start_time,
+                end_time=end_time,
+                duration=duration,
+                frame_count=frame_count,
+                segment_id=sorted_segments[seg_idx].id if seg_idx is not None else None,
+                speaker_id=sorted_segments[seg_idx].speaker_id if seg_idx is not None else None,
+                segment_text=sorted_segments[seg_idx].text if seg_idx is not None else None
             )
+        )
 
-            # Открываем новый интервал
-            current_error = error
-            current_seg_idx = seg_idx
-            current_seg_obj = seg_obj
-            interval_start_time = frame_time
-            interval_frames_count = 1
-
-    # Не забываем сбросить самый последний интервал после выхода из цикла
-    flush_interval(
-        current_error,
-        current_seg_idx,
-        current_seg_obj,
-        interval_start_time,
-        interval_frames_count
-    )
+    return report_items

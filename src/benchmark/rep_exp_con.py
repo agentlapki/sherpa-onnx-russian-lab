@@ -1,7 +1,7 @@
 """Модуль содержит функции вывода результатов эксперимента в консоли (терминале)"""
-from benchmark.experiment_entities import MetricExpWER, MetricExpDER, PipelineResultExperiment
-from benchmark.scorer_der import (
-    print_grouped_error_timeline
+from entities import AudioSegment
+from benchmark.experiment_entities import (
+    MetricExpWER, MetricExpDER, FrameGroupErrorInfo, PipelineResultExperiment
 )
 
 def print_exp_wer_report(pl_res_exp: PipelineResultExperiment, total_wer: MetricExpWER) -> None:
@@ -51,7 +51,34 @@ def print_exp_wer_report(pl_res_exp: PipelineResultExperiment, total_wer: Metric
         print(f"Всего удалений (D): {total_wer.cer_evaluated_vad.deletions}")
         print(f"Всего вставок (I): {total_wer.cer_evaluated_vad.insertions}")
 
-def print_exp_der_report(pl_res_exp: PipelineResultExperiment, total_der: MetricExpDER) -> None:
+
+def print_grouped_frame_error_timeline(
+    frame_errors: list[FrameGroupErrorInfo]
+) -> None:
+    """Выводит в консоль детальный отчет об ошибках по фреймам"""
+    print("=== СГРУППИРОВАННЫЙ ТАЙМЛАЙН ОШИБОК ===")
+
+    for frame_error in frame_errors:
+        if frame_error.error_type == "OK":
+            continue
+        if frame_error.segment_id is not None:
+            # Ошибка внутри сегмента эталона
+            print(
+                f"[{frame_error.start_time:.1f}s - {frame_error.end_time:.1f}s] "
+                f"({frame_error.duration:.2f}с) | Фреймов: {frame_error.frame_count} | "
+                f"Ошибка: {frame_error.error_type} | Сегмент #{frame_error.segment_id + 1} "
+                f"(Спикер: {frame_error.speaker_id}) | "
+                f"Текст: '{frame_error.segment_text}'"
+            )
+        else:
+            # Ошибка в тишине (False Alarm)
+            print(
+                f"[{frame_error.start_time:.1f}s - {frame_error.end_time:.1f}s] "
+                f"({frame_error.duration:.2f}с) | Фреймов: {frame_error.frame_count} | "
+                f"Ошибка: {frame_error.error_type} | ВНЕ РАЗМЕТКИ (Тишина)"
+            )
+
+def print_exp_der_report(total_der: MetricExpDER) -> None:
     """Выводит в консоль отчет по DER эксперимента"""
     if total_der.scr_oracle_vad is not None:
         print(f"Общий SCR корпуса (Оракул VAD): {total_der.scr_oracle_vad:.4f}")
@@ -69,7 +96,5 @@ def print_exp_der_report(pl_res_exp: PipelineResultExperiment, total_der: Metric
         print(f"Время ложного обнаружения речи: {total_der.false_alarm_time:.2f}")
     if total_der.total_error_time is not None:
         print(f"Время ошибок обнаружения речи: {total_der.total_error_time:.2f}")
-    if total_der.error_types is not None:
-        print_grouped_error_timeline(
-            pl_res_exp = pl_res_exp, error_types = total_der.error_types
-        )
+    if total_der.frame_errors is not None:
+        print_grouped_frame_error_timeline(frame_errors = total_der.frame_errors)

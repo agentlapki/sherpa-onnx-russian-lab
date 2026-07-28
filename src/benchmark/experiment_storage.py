@@ -36,8 +36,8 @@ EXP_SPEC_FILE_NAME = "exp_spec.yaml"
 PL_RESULT_FILE_NAME = "pl_result_exp.yaml"
 METRICS_WER_FILE_NAME = "metrics_wer.yaml"
 METRICS_DER_FILE_NAME = "metrics_der.yaml"
-EXP_SINGLE_REPORT_FILE_NAME = "exp_single_rep.md"
-EXP_SUMMARY_REPORT_FILE_NAME = "exp_summary_rep.md"
+EXP_SINGLE_REPORT_FILE_NAME = "rep_exp_single.md"
+EXP_SUMMARY_REPORT_FILE_NAME = "rep_exp_summary.md"
 
 # --- Сериализаторы для вложенных классов PipilineResult ---
 def serialize_pl_config(pl_config: PipelineConfig) -> dict[str, Any] | None:
@@ -426,14 +426,22 @@ def load_metrics_wer_from_yaml(exp_id: str) -> MetricExpWER:
     wer_evaluated_vad_data = data.get('wer_evaluated_vad') or {}
     cer_oracle_vad_data = data.get('cer_oracle_vad') or {}
     cer_evaluated_vad_data = data.get('cer_evaluated_vad') or {}
+    err_segments_wer = data.get('err_segments_wer')
+    err_segments_cer = data.get('err_segments_cer')
 
     return MetricExpWER(
+        obj_id = data.get('obj_id', ""),
+        seg_count = data.get('seg_count', 0),
         wer_oracle_vad = MetricWER(**wer_oracle_vad_data),
         wer_evaluated_vad = MetricWER(**wer_evaluated_vad_data),
         cer_oracle_vad = MetricCER(**cer_oracle_vad_data),
         cer_evaluated_vad = MetricCER(**cer_evaluated_vad_data),
-        err_segments_wer = [MetricWER(**seg) for seg in data.get('err_segments_wer', [])],
-        err_segments_cer = [MetricCER(**seg) for seg in data.get('err_segments_cer', [])]
+        err_segments_wer = (
+            [MetricWER(**seg) for seg in err_segments_wer] if err_segments_wer else None
+        ),
+        err_segments_cer = (
+            [MetricCER(**seg) for seg in err_segments_cer] if err_segments_cer else None
+        )
     )
 
 def export_metrics_der_to_yaml(metrics_exp_der: MetricExpDER, exp_id: str) -> None:

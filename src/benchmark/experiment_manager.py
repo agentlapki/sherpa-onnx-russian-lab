@@ -16,7 +16,6 @@ from benchmark.experiment_storage import (
 from benchmark.scorer_wer import calc_wer_total
 from benchmark.scorer_der import (
     calculate_frame_based_der,
-    print_grouped_error_timeline
 )
 from benchmark.rep_exp_con import print_exp_wer_report, print_exp_der_report
 
@@ -79,22 +78,18 @@ def main() -> None:
             # Запускаем расчет метрик
             if pl_result.exp_spec.use_wer:
                 total_wer = calc_wer_total(pl_res_exp = pl_result)
+                # Сохраняем рассчитанные метрики wer
+                export_metrics_wer_to_yaml(metrics_exp_wer = total_wer, exp_id = exp_id)
+                print_exp_wer_report(pl_res_exp=pl_result, total_wer=total_wer)
             if pl_result.exp_spec.use_der:
                 # total_der = calculate_speaker_confusion(pl_res_exp = pl_result)
                 total_der = calculate_frame_based_der(
                     pl_res_exp = pl_result,
                     detailed_errors = True
                 )
-
-            if pl_result.exp_spec.use_wer:
-                # Сохраняем рассчитанные метрики
-                export_metrics_wer_to_yaml(metrics_exp_wer = total_wer, exp_id = exp_id)
-                print_exp_wer_report(pl_res_exp=pl_result, total_wer=total_wer)
-
-            if pl_result.exp_spec.use_der:
-                # Сохраняем рассчитанные метрики
+                # Сохраняем рассчитанные метрики der
                 export_metrics_der_to_yaml(metrics_exp_der = total_der, exp_id = exp_id)
-                print_exp_der_report(pl_res_exp=pl_result, total_der=total_der)
+                print_exp_der_report(total_der=total_der)
 
 
 if __name__ == "__main__":

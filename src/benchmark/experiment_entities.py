@@ -83,6 +83,18 @@ class MetricExpWER:
     err_segments_cer: list[MetricCER] | None = None # Содержит метрики для сегментов с ошибками
 
 @dataclass
+class FrameGroupErrorInfo:
+    """Содержит информацию по непрерывной группе фреймов с ошибкой"""
+    error_type: str             # "MISSED", "CONFUSION" и т.д.
+    start_time: float           # Время начала первого фрейма
+    end_time: float             # Время окончания последнего фрейма
+    duration: float             # Длительность серии фреймов
+    frame_count: int            # Количество фреймов в серии
+    segment_id: int | None      # ИД сегмента эталонной разметки
+    speaker_id: int | None      # ИД спикера в сегменте эталонной разметки
+    segment_text: str | None    # Текст сегмента эталонной разметки
+
+@dataclass
 class MetricExpDER:
     """Содержит метрику DER эксперимента"""
     obj_id: str = ""         # ИД метрики внутри эксперимента, может быть ИД или номер сегмента
@@ -107,4 +119,5 @@ class MetricExpDER:
     der_oracle_vad: float | None = None     # DER при включенном Oracle VAD
     der_evaluated_vad: float | None = None
     # Пофреймовый список типов ошибок
-    error_types: list[str] | None = None
+    # error_types: list[str] | None = None
+    frame_errors: list[FrameGroupErrorInfo] | None = None
