@@ -111,6 +111,7 @@ class BaseVadPipeline:
             path = audio_path, duration_sec = self.test_duration_sec
         ) as as_reader:
             segments: list[AudioSegment] = []
+            segment_idx = 0
             audio_file = AudioFile(file_path = audio_path, segments = segments)
             # Основной цикл
             for samples in as_reader.iter_chunks():
@@ -130,7 +131,8 @@ class BaseVadPipeline:
 
                         # if text:
                         segment = AudioSegment(
-                            # audio_file = audio_file,
+                            id = segment_idx,
+                            audio_file_id = audio_file.id,
                             speaker_id = (
                                 resolve_result.speaker.id if resolve_result.speaker is not None
                                 else None
@@ -142,6 +144,7 @@ class BaseVadPipeline:
                             text = text,
                         )
                         segments.append(segment)
+                        segment_idx += 1
                         yield segment
 
             # Проталкиваем в VAD последнюю неоконченную фразу 2 секундами тишины (нулевые данные)
@@ -156,7 +159,8 @@ class BaseVadPipeline:
 
                     if text:
                         segment = AudioSegment(
-                            # audio_file = audio_file,
+                            id = segment_idx,
+                            audio_file_id = audio_file.id,
                             speaker_id = (
                                 resolve_result.speaker.id if resolve_result.speaker is not None
                                 else None
@@ -168,6 +172,7 @@ class BaseVadPipeline:
                             text = text,
                         )
                         segments.append(segment)
+                        segment_idx += 1
                         yield segment
 
         # Сохраняем обновленные данны спикеров (в т.ч. эмбединги и счетчики) в хранилище

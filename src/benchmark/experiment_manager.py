@@ -18,6 +18,7 @@ from benchmark.scorer_der import (
     calculate_frame_based_der,
 )
 from benchmark.rep_exp_con import print_exp_wer_report, print_exp_der_report
+from benchmark.rep_exp_md import generate_markdown_report
 
 def main() -> None:
     """Точка входа для тестирования"""
@@ -90,6 +91,13 @@ def main() -> None:
                 # Сохраняем рассчитанные метрики der
                 export_metrics_der_to_yaml(metrics_exp_der = total_der, exp_id = exp_id)
                 print_exp_der_report(total_der=total_der)
+
+            # Запускаем генерацию отчета по эксперименту и его сохранение
+            generate_markdown_report(
+                pl_res_exp=pl_result,
+                metric_wer=total_wer,
+                metric_der=total_der
+            )
 
 
 if __name__ == "__main__":

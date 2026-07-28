@@ -125,7 +125,7 @@ class ExperimentRunner:
                         f"{seg.text}"
                     )
                 else:
-                    print(f"[{ts_start}-{ts_end}] Unknown: {seg.text}")
+                    print(f"[{ts_start}-{ts_end}] Unknown ({seg.cos_similarity:.2f}): {seg.text}")
             # Конвертирует результат пайплайна в PipelineResultExperiment
             pipeline_result_exp = PipelineResultExperiment(**pl.pipeline_result.__dict__)
             pipeline_result_exp.exp_spec = exp_spec

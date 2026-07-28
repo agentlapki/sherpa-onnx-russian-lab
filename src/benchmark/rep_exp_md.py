@@ -191,8 +191,7 @@ def format_text_as_spoiler(summary: str, text: str, no_code: bool = False) -> st
 def generate_markdown_report(
     pl_res_exp: PipelineResultExperiment,
     metric_wer: MetricExpWER,
-    metric_der: MetricExpDER,
-    output_path: str,
+    metric_der: MetricExpDER
 ) -> None:
     """Генерирует отчет по результатам эксперимента в формате Markdown."""
     spec = pl_res_exp.exp_spec
@@ -536,8 +535,50 @@ def generate_markdown_report(
                     )
                 )
 
+    # --- Секция данных гипотезы ---
+    # Подготовка данных гипотезы
+    if pl_res_exp.segments is not None:
+        segments_table_text = ""
+        for seg in pl_res_exp.segments:
+            segments_table_text += (
+                f"\n<tr><td>{seg.id}</td>"
+                # f"<td>{seg.audio_file_id}</td>"
+                f"<td>{seg.start_time:.2f}</td>"
+                f"<td>{seg.end_time:.2f}</td>"
+                f"<td>{seg.speaker_id or '?'}</td>"
+                f"<td>{seg.cos_similarity:.2f}</td>"
+                f"<td>{seg.text}</td>"
+            )
+        if segments_table_text:
+            header = (
+                "<table>\n"
+                "    <thead>\n"
+                "        <tr>\n"
+                "        <th title=\"ИД сегменте\">ИД</th>\n"
+                # "        <th title=\"ИД аудиофайла\">ИД аф</th>\n"
+                "        <th title=\"Время начала\">Нач</th>\n"
+                "        <th title=\"Время окончания\">Кон</th>\n"
+                "        <th title=\"ИД спикера\">Спк</th>\n"
+                "        <th title=\"Косинусная схожесть с центроидом\">Cos</th>\n"
+                "        <th title=\"Текст сегмента\">Текст</th>\n"
+                "        </tr>\n"
+                "    </thead>\n"
+            )
+            footer = "\n</table>\n"
+            md.append("\n## 5. Сегменты гипотезы")
+            md.append(
+                format_text_as_spoiler(
+                    summary="Сегменты гипотезы, подробно",
+                    text=header + segments_table_text + footer,
+                    no_code=True
+                )
+            )
+
 
     # Запись в файл
+    if pl_res_exp.exp_id is None:
+        raise ValueError("pl_res_exp.exp_id не должен быть None")
+    output_path = str(EXP_RUNS_BASE_DIR / pl_res_exp.exp_id / EXP_SINGLE_REPORT_FILE_NAME)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
@@ -571,9 +612,7 @@ def main() -> None:
         generate_markdown_report(
             pl_res_exp = pl_res_exp,
             metric_wer = metric_wer,
-            metric_der = metric_der,
-            output_path = str(runs_dir_path / EXP_SINGLE_REPORT_FILE_NAME)
-            # output_path = str(runs_dir_path / (exp_id + ".md"))
+            metric_der = metric_der
         )
 
         print("Отчет готов")
