@@ -9,6 +9,8 @@ from benchmark.experiment_entities import (
     PipelineResultExperiment, MetricExpDER, FrameGroupErrorInfo,
 )
 
+FRAME_STEP = 0.1
+
 def get_speaker_mapping(
     reference: list[AudioSegment],
     hypothesis: list[AudioSegment]
@@ -128,7 +130,7 @@ def calculate_speaker_confusion(pl_res_exp: PipelineResultExperiment) -> MetricE
 
 def calculate_frame_based_der(
     pl_res_exp: PipelineResultExperiment,
-    frame_step: float = 0.1,
+    frame_step: float = FRAME_STEP,
     detailed_errors: bool = False
 ) -> MetricExpDER:
     """Расчитывает покадровый DER (включая FA, MS и Confusion)."""
@@ -265,7 +267,7 @@ def calculate_frame_based_der(
             missed_speech_time = missed_speech_time,
             false_alarm_time = false_alarm_time,
             total_error_time = total_error_time,
-            total_ref_speech_time_frames = total_ref_speech_frames,
+            total_ref_speech_time_frames = total_ref_speech_time,
             scr_oracle_vad = scr,
             msr_oracle_vad = msr,
             far_oracle_vad = far,
@@ -287,7 +289,7 @@ def calculate_frame_based_der(
             missed_speech_time = missed_speech_time,
             false_alarm_time = false_alarm_time,
             total_error_time = total_error_time,
-            total_ref_speech_time_frames = total_ref_speech_frames,
+            total_ref_speech_time_frames = total_ref_speech_time,
             scr_evaluated_vad = scr,
             msr_evaluated_vad = msr,
             far_evaluated_vad = far,
@@ -337,6 +339,10 @@ def prepear_grouped_error_timeline_data(
             enriched_frames, key=lambda x: (x[1], x[2] # Возвращает tuple[str, int | None]
         )
     ):
+        # Пропускаем строки без ошибок
+        if error_type == "OK":
+            continue
+
         group_list = list(group)
 
         first_frame_idx = group_list[0][0]

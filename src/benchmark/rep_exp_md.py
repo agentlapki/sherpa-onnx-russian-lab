@@ -2,12 +2,10 @@
 # Запуск: PYTHONPATH=src python src/benchmark/rep_exp_md.py
 import os
 from typing import Any
-from pathlib import Path
 import re
 import yaml
 from benchmark.experiment_storage import (
     EXP_RUNS_BASE_DIR,
-    EXP_REPORTS_BASE_DIR,
     EXP_SINGLE_REPORT_FILE_NAME,
     load_plres_exp_from_yaml,
     load_metrics_der_from_yaml,
@@ -15,6 +13,7 @@ from benchmark.experiment_storage import (
     serialize_pl_config,
 )
 from benchmark.experiment_entities import PipelineResultExperiment, MetricExpWER, MetricExpDER
+from benchmark.scorer_der import FRAME_STEP
 
 # Константа для пустых или отсутствующих значений в таблицах
 EMPTY_CELL: str = "-"
@@ -35,7 +34,7 @@ def format_float(value: float | None, suffix: str = "") -> str:
     """Безопасное форматирование вещественных чисел до 4 знаков."""
     if value is None:
         return EMPTY_CELL
-    return f"{value:.4f}{suffix}"
+    return f"{value:.2f}{suffix}"
 
 
 def format_int(value: int | None) -> str:
@@ -45,7 +44,7 @@ def format_int(value: int | None) -> str:
     return str(value)
 
 def get_exp_spec_yaml_str(pl_res_exp: PipelineResultExperiment) -> str:
-    """Формирует строку с yaml конфигурации эксперимента и пайплайна"""
+    """Формирует строку с yaml конфигурации эксперимента для отчета"""
     yaml_payload: dict[str, Any] = {
         "experiment_metadata": {
             "exp_id": pl_res_exp.exp_id or EMPTY_CELL,
@@ -169,16 +168,24 @@ def wrap_jiwer_alignment(alignment_str: str, max_width: int = MAX_WIDTH) -> str:
     return "\n".join(output_blocks)
 
 
-def format_text_as_spoiler(summary: str, text: str) -> str:
+def format_text_as_spoiler(summary: str, text: str, no_code: bool = False) -> str:
     """Форматирует саммари и текст как спойлер в Маркдаун"""
-    spoiler = (
-        f"\n<details>"
-        f"\n<summary>{summary}</summary>"
-        f"\n<pre><code class=\"language-yaml\">"
-        f"\n{text}"
-        f"\n</code></pre>"
-        f"\n</details>"
-    )
+    if no_code:
+        spoiler = (
+            f"\n<details>"
+            f"\n<summary>{summary}</summary>"
+            f"\n{text}"
+            f"\n</details>"
+        )
+    else:
+        spoiler = (
+            f"\n<details>"
+            f"\n<summary>{summary}</summary>"
+            f"\n<pre><code class=\"language-yaml\">"
+            f"\n{text}"
+            f"\n</code></pre>"
+            f"\n</details>"
+        )
     return spoiler
 
 def generate_markdown_report(
@@ -242,8 +249,14 @@ def generate_markdown_report(
         f"* **Пиковое потребление ОЗУ, МБ:** "
         f"{format_float(pl_res_exp.total_ram)}"
     )
-    seg_mark_count_str = format_int(len(pl_res_exp.markup_segments))
-    seg_hyp_count_str = format_int(len(pl_res_exp.segments))
+    if pl_res_exp.markup_segments is not None:
+        seg_mark_count_str = format_int(len(pl_res_exp.markup_segments))
+    else:
+        seg_mark_count_str = "-"
+    if pl_res_exp.segments is not None:
+        seg_hyp_count_str = format_int(len(pl_res_exp.segments))
+    else:
+        seg_hyp_count_str = "-"
     md.append(f"* **Количество сегментов речи в эталоне:** {seg_mark_count_str}")
     md.append(f"* **Количество сегментов речи в гипотезе:** {seg_hyp_count_str}")
 
@@ -407,17 +420,35 @@ def generate_markdown_report(
     if metric_der is None:
         md.append("*Метрики диаризации не рассчитывались в данном эксперименте.*")
     else:
-        md.append("\n### Абсолютные показатели времени ошибок (в секундах)")
+        md.append("\n### Анализ по сегментам, SMR (Speaker Mismatch Rate):")
         md.append(
-            f"* **Базовое время эталона (пофреймовое), сек:** "
-            f"{format_float(metric_der.total_ref_speech_time_frames)}"
-        )
-        md.append(
-            f"* **Базовое время эталона (посегментное), сек:** "
+            f"* Суммарное время эталона (посегментное), сек: "
             f"{format_float(metric_der.total_ref_speech_time_segments)}"
         )
         md.append(
-            f"* **Суммарное время ошибок (Total Error Time), сек:** "
+            f"* Время ошибочного определения спикеров (`speaker_mismatch_time`), сек: "
+            f"{format_float(metric_der.speaker_mismatch_time)}"
+        )
+        md.append(
+            f"* SMR Oracle VAD (`smr_oracle_vad`): "
+            f"{format_pct(metric_der.smr_oracle_vad)}"
+        )
+        md.append(
+            f"* SMR Evaluation (`smr_evaluated_vad`): "
+            f"{format_pct(metric_der.smr_evaluated_vad)}"
+        )
+
+        md.append("\n### Анализ по фреймам, DER (Diarization Error Rate):")
+        md.append(
+            f"* Размер фрейма, сек: "
+            f"{format_float(FRAME_STEP)}"
+        )
+        md.append(
+            f"* Суммарное время эталона (пофреймовое), сек: "
+            f"{format_float(metric_der.total_ref_speech_time_frames)}"
+        )
+        md.append(
+            f"* Суммарное время ошибок (`total_error_time`), сек: "
             f"{format_float(metric_der.total_error_time)}"
         )
         md.append(
@@ -432,15 +463,11 @@ def generate_markdown_report(
             f"    * Время ложной тревоги (`false_alarm_time`), сек: "
             f"{format_float(metric_der.false_alarm_time)}"
         )
-        md.append(
-            f"    * Время несоответствия спикеров (`speaker_mismatch_time`), сек: "
-            f"{format_float(metric_der.speaker_mismatch_time)}"
-        )
 
-        md.append("\n### Пофреймовый анализ ошибок (Frame-based Rates)")
+
         # :--- левый край для текста, ---: правый край для чисел
         md.append(
-            "| Режим оценки | DER ↓ | SCR (Confusion) ↓ | MSR (Miss) ↓ | FAR (False Alarm) ↓ |"
+            "\n| Режим оценки | DER | SCR (Confusion) | MSR (Miss) | FAR (False Alarm) |"
         )
         md.append("| :--- | ---: | ---: | ---: | ---: |")
         md.append(
@@ -456,17 +483,58 @@ def generate_markdown_report(
             f"| {format_pct(metric_der.far_evaluated_vad)} |"
         )
 
-        md.append(
-            "\n### Посегментный анализ несоответствий (Segment-based Rates)"
-        )
-        md.append("| Режим оценки | SMR (Speaker Mismatch Rate) ↓ |")
-        md.append("| :--- | ---: |")
-        md.append(
-            f"| **Oracle VAD** | {format_pct(metric_der.smr_oracle_vad)} |"
-        )
-        md.append(
-            f"| **Evaluated VAD** | {format_pct(metric_der.smr_evaluated_vad)} |"
-        )
+        # Подготовка данных для детализации ошибок по фреймам
+        if metric_der.frame_errors is not None:
+            frame_errors_text = ""
+            for frame_error in metric_der.frame_errors:
+                if frame_error.error_type == "OK":
+                    continue
+                if frame_error.segment_id is not None:
+                    # Ошибка внутри сегмента эталона
+                    frame_errors_text += (
+                        f"\n<tr><td style=\"white-space: nowrap;\">"
+                            f"{frame_error.start_time:.1f}-{frame_error.end_time:.1f}</td>"
+                        f"<td>{frame_error.duration:.2f}</td>"
+                        f"<td>{frame_error.frame_count}</td>"
+                        f"<td>{frame_error.error_type[:4]}</td>"
+                        f"<td>{frame_error.segment_id + 1}</td>"
+                        f"<td>{frame_error.speaker_id}</td>"
+                        f"<td>{frame_error.segment_text}</td>"
+                    )
+                else:
+                    # Ошибка в тишине (False Alarm)
+                    frame_errors_text += (
+                        f"\n<tr><td style=\"white-space: nowrap;\">"
+                            f"{frame_error.start_time:.1f}-{frame_error.end_time:.1f}</td>"
+                        f"<td>{frame_error.duration:.2f}</td>"
+                        f"<td>{frame_error.frame_count}</td>"
+                        f"<td>{frame_error.error_type[:4]}</td>"
+                        f"<td></td><td></td>"
+                        f"<td>ВНЕ РАЗМЕТКИ (Тишина)</td>"
+                    )
+            if frame_errors_text:
+                header = (
+                    "<table>\n"
+                    "    <thead>\n"
+                    "        <tr>\n"
+                    "        <th title=\"Время начала и окончания\">Время</th>\n"
+                    "        <th title=\"Длительность\">Дл</th>\n"
+                    "        <th title=\"Количество фреймов\">Фр</th>\n"
+                    "        <th title=\"Тип ошибки\">Тип</th>\n"
+                    "        <th title=\"ИД сегмента\">Сегм</th>\n"
+                    "        <th title=\"ИД спикера\">Спк</th>\n"
+                    "        <th title=\"Текст сегмента\">Текст</th>\n"
+                    "        </tr>\n"
+                    "    </thead>\n"
+                )
+                footer = "\n</table>\n"
+                md.append(
+                    format_text_as_spoiler(
+                        summary="Ошибки по фреймам, подробно",
+                        text=header + frame_errors_text + footer,
+                        no_code=True
+                    )
+                )
 
 
     # Запись в файл

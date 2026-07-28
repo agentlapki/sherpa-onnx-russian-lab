@@ -101,7 +101,7 @@ class MetricExpDER:
     # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
     speaker_mismatch_time: float | None = None  # Время ошибочного определения спикера
     total_ref_speech_time_segments: float | None = None # Общее время референса на базе разметки
-    smr_oracle_vad: float | None = None    # Speaker Confusion Rate при включенном Oracle VAD
+    smr_oracle_vad: float | None = None    # Speaker Mismatch Rate при включенном Oracle VAD
     smr_evaluated_vad: float | None = None
     # Исходные метрики для расчета DER на основе фреймов
     confusion_time: float | None = None

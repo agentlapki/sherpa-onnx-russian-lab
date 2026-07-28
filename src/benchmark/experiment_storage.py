@@ -26,7 +26,7 @@ from entities import Speaker, AudioFile, AudioSegment
 from benchmark.experiment_entities import (
     PipelineResultExperiment, ExperimentSpec,
     MetricWER, MetricCER, MetricExpWER,
-    MetricExpDER,
+    MetricExpDER, FrameGroupErrorInfo
 )
 
 EXP_BASE_DIR = BASE_DIR / "experiments"
@@ -459,10 +459,21 @@ def export_metrics_der_to_yaml(metrics_exp_der: MetricExpDER, exp_id: str) -> No
 def load_metrics_der_from_yaml(exp_id: str) -> MetricExpDER:
     """Загружает данные из YAML-файла и возвращает объект MetricExpDER."""
     file_path = EXP_RUNS_BASE_DIR / exp_id / METRICS_DER_FILE_NAME
+    # 1. Загружаем данные из YAML
     with open(file_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_dump_load = yaml.safe_load(f)
 
     if not data:
         return MetricExpDER()
 
-    return MetricExpDER(**data)
+    # 2. Вырезаем ветку frame_errors (если её нет, вернется None)
+    frame_errors_raw = data.pop("frame_errors", None)
+
+    # 3. Создаем объект MetricExpDER без этой ветки
+    der = MetricExpDER(**data)
+
+    # 4. Преобразуем словари в объекты и записываем в атрибут
+    if frame_errors_raw is not None:
+        der.frame_errors = [FrameGroupErrorInfo(**item) for item in frame_errors_raw]
+
+    return der

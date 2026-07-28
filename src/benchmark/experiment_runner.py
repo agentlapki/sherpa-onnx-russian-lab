@@ -3,6 +3,7 @@
 from pathlib import Path
 from config import PipelineType, PipelineConfig, config
 from pipeline_vad import (
+    BaseVadPipeline,
     AsrPipeline,
     CentroidDiarizationPipeline,
 )
@@ -98,6 +99,7 @@ class ExperimentRunner:
 
             # Создаем пайплайны под конкретный аудиофайл с его GT (для оракулов)
             pl_config = self.build_pl_config(exp_spec = exp_spec)
+            pl: BaseVadPipeline
             if pl_config.runtime.pipeline_type is PipelineType.ASR_PIPELINE:
                 pl = AsrPipeline(pl_config = pl_config)
             elif pl_config.runtime.pipeline_type is PipelineType.CENTRIOD_DIARIZ_PIPELINE:
@@ -118,7 +120,10 @@ class ExperimentRunner:
                 ts_start = common_utils.format_timestamp(seg.start_time)
                 ts_end = common_utils.format_timestamp(seg.end_time)
                 if seg.speaker:
-                    print(f"[{ts_start}-{ts_end}] {seg.speaker.name}: {seg.text}")
+                    print(
+                        f"[{ts_start}-{ts_end}] {seg.speaker.name} ({seg.cos_similarity:.2f}): "
+                        f"{seg.text}"
+                    )
                 else:
                     print(f"[{ts_start}-{ts_end}] Unknown: {seg.text}")
             # Конвертирует результат пайплайна в PipelineResultExperiment
