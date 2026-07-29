@@ -4,6 +4,7 @@ import os
 from typing import Any
 import re
 import yaml
+from entities import AudioSegment
 from benchmark.experiment_storage import (
     EXP_RUNS_BASE_DIR,
     EXP_SINGLE_REPORT_FILE_NAME,
@@ -188,29 +189,64 @@ def format_text_as_spoiler(summary: str, text: str, no_code: bool = False) -> st
         )
     return spoiler
 
-def generate_markdown_report(
-    pl_res_exp: PipelineResultExperiment,
-    metric_wer: MetricExpWER,
-    metric_der: MetricExpDER
-) -> None:
-    """Генерирует отчет по результатам эксперимента в формате Markdown."""
+def calc_cos_sim(segments: list[AudioSegment]) -> dict[int | None, dict[str, Any]]:
+    """
+    Рассчитывает агрегированную косинусную схожесть по спикерам
+    Возвращает: dict[speaker_id, [var_name, value]]
+    """
+    # Шаг 1: Cбор предварительных данных
+    raw_stats = {}
+
+    for seg in segments:
+        duration = seg.end_time - seg.start_time
+        # Игнорируем некорректные сегменты (например, артефакты VAD)
+        if duration <= 0:
+            continue
+
+        # Пропускаем сегменты, которые не удалось привязать к спикеру
+        # if seg.speaker_id is None:
+        #     continue
+
+        spk_id = seg.speaker_id
+
+        if spk_id not in raw_stats:
+            raw_stats[spk_id] = {
+                "total_duration": 0.0,
+                "weighted_sim_sum": 0.0,
+                "min_sim": seg.cos_similarity,
+                "max_sim": seg.cos_similarity
+            }
+
+        spk_data = raw_stats[spk_id]
+        spk_data["total_duration"] += duration
+        spk_data["weighted_sim_sum"] += seg.cos_similarity * duration
+        spk_data["min_sim"] = min(spk_data["min_sim"], seg.cos_similarity)
+        spk_data["max_sim"] = max(spk_data["max_sim"], seg.cos_similarity)
+
+    # Шаг 2: Финальный расчет метрик и формирование структуры
+    report: dict[int | None, dict[str, Any]] = {}
+    for spk_id, data in raw_stats.items():
+        total_time = data["total_duration"]
+        weighted_avg = data["weighted_sim_sum"] / total_time if total_time > 0 else 0.0
+
+        report[spk_id] = {
+            "speaker_id": spk_id,
+            "total_duration": round(total_time, 2),
+            "weighted_cos_similarity": round(weighted_avg, 4),
+            "min_cos_similarity": round(data["min_sim"], 4),
+            "max_cos_similarity": round(data["max_sim"], 4)
+        }
+
+    return report
+
+
+# --- Секция функций генерирующих части отчета ---
+def get_cart_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
+    """Формирует карточку отчета"""
+    md: list[str] = []
     spec = pl_res_exp.exp_spec
 
-    # 1. Формируем динамический YAML блок для конфигурации
-    yaml_exp_spec_string = get_exp_spec_yaml_str(pl_res_exp=pl_res_exp)
-    yaml_pl_conf_string = get_pl_conf_yaml_str(pl_res_exp=pl_res_exp)
-
-    # 2. Расчет RTF (Real Time Factor)
-    rtf_str = EMPTY_CELL
-    proc_time = pl_res_exp.proc_time
-    audio_time = pl_res_exp.audio_time
-    if proc_time is not None and audio_time is not None and audio_time > 0:
-        rtf_str = f"{proc_time / audio_time:.4f}"
-
-    # 3. Сборка тела Markdown
-    md: list[str] = []
     spec_id_str = spec.spec_id if spec is not None else "Без имени"
-    md.append("# Отчет по эксперименту")
     md.append(f"> **Спецификация эксперимента:** `{spec_id_str}`")
     md.append(f"> **ID Эксперимента (папка):** `{pl_res_exp.exp_id}`")
 
@@ -221,6 +257,16 @@ def generate_markdown_report(
     md.append(
         f"> **Время запуска эксперимента:** {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
     )
+
+    return md
+
+def get_config_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
+    """Генерирует секцию с конфигурацией эксперимента"""
+    md: list[str] = []
+
+    # Формируем динамический YAML блок для конфигурации
+    yaml_exp_spec_string = get_exp_spec_yaml_str(pl_res_exp=pl_res_exp)
+    yaml_pl_conf_string = get_pl_conf_yaml_str(pl_res_exp=pl_res_exp)
 
     md.append("\n## 1. Конфигурация эксперимента и пайплайна")
     md.append(
@@ -235,6 +281,18 @@ def generate_markdown_report(
             text=yaml_pl_conf_string
         )
     )
+    return md
+
+def get_performance_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
+    """Генерирует секцию производительности и ресурсов эксперимента"""
+    md: list[str] = []
+
+    # Расчет RTF (Real Time Factor)
+    rtf_str = EMPTY_CELL
+    proc_time = pl_res_exp.proc_time
+    audio_time = pl_res_exp.audio_time
+    if proc_time is not None and audio_time is not None and audio_time > 0:
+        rtf_str = f"{proc_time / audio_time:.4f}"
 
     md.append("\n## 2. Производительность и ресурсы")
     md.append(
@@ -259,6 +317,11 @@ def generate_markdown_report(
     md.append(f"* **Количество сегментов речи в эталоне:** {seg_mark_count_str}")
     md.append(f"* **Количество сегментов речи в гипотезе:** {seg_hyp_count_str}")
 
+    return md
+
+def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
+    """Генерирует секцию ASR метрик эксперимента"""
+    md: list[str] = []
 
     # --- Метрики WER и CER ---
     md.append("\n## 3. Метрики распознавания текста (ASR Metrics)")
@@ -413,13 +476,40 @@ def generate_markdown_report(
                     )
                 )
 
+    return md
+
+def get_diarization_metrics_md(
+    pl_res_exp: PipelineResultExperiment,
+    metric_der: MetricExpDER
+) -> list[str]:
+    """Генерирует секцию метрик DER эксперимента"""
+    md: list[str] = []
 
     # --- СЕКЦИЯ ДИАРИЗАЦИИ ---
     md.append("\n## 4. Метрики диаризации")
     if metric_der is None:
         md.append("*Метрики диаризации не рассчитывались в данном эксперименте.*")
     else:
-        md.append("\n### Анализ по сегментам, SMR (Speaker Mismatch Rate):")
+        if pl_res_exp.segments is not None:
+            cos_sim_data = calc_cos_sim(segments=pl_res_exp.segments)
+            # Сортируем данные по возрастанию ИД спикера
+            sorted_items = sorted(
+                cos_sim_data.items(),
+                key=lambda item: item[0] if item[0] is not None else float('inf')
+            )
+            md.append("\n### Косинусная схожесть по спикерам")
+            md.append("| ИД Спик. | Время | Усредненная | Минимальная | Максимальная |")
+            md.append("|:---|---:|---:|---:|---:|")
+            for _, speaker_cos_sim_data in sorted_items:
+                md.append(
+                    f"| {speaker_cos_sim_data["speaker_id"]} "
+                    f"| {speaker_cos_sim_data["total_duration"]} "
+                    f"| {speaker_cos_sim_data["weighted_cos_similarity"]} "
+                    f"| {speaker_cos_sim_data["min_cos_similarity"]} "
+                    f"| {speaker_cos_sim_data["max_cos_similarity"]} |"
+                )
+
+        md.append("\n### Анализ по сегментам, SMR (Speaker Mismatch Rate)")
         md.append(
             f"* Суммарное время эталона (посегментное), сек: "
             f"{format_float(metric_der.total_ref_speech_time_segments)}"
@@ -437,7 +527,7 @@ def generate_markdown_report(
             f"{format_pct(metric_der.smr_evaluated_vad)}"
         )
 
-        md.append("\n### Анализ по фреймам, DER (Diarization Error Rate):")
+        md.append("\n### Анализ по фреймам, DER (Diarization Error Rate)")
         md.append(
             f"* Размер фрейма, сек: "
             f"{format_float(FRAME_STEP)}"
@@ -535,6 +625,12 @@ def generate_markdown_report(
                     )
                 )
 
+    return md
+
+def get_hypothesis_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
+    """Генерирует секцию с данными гипотезы"""
+    md: list[str] = []
+
     # --- Секция данных гипотезы ---
     # Подготовка данных гипотезы
     if pl_res_exp.segments is not None:
@@ -574,6 +670,25 @@ def generate_markdown_report(
                 )
             )
 
+    return md
+
+
+def generate_markdown_report(
+    pl_res_exp: PipelineResultExperiment,
+    metric_wer: MetricExpWER,
+    metric_der: MetricExpDER
+) -> None:
+    """Генерирует отчет по результатам эксперимента в формате Markdown."""
+    # Сборка тела Markdown
+    md: list[str] = []
+    md.append("# Отчет по эксперименту")
+
+    md += get_cart_md(pl_res_exp=pl_res_exp)
+    md += get_config_md(pl_res_exp=pl_res_exp)
+    md += get_performance_md(pl_res_exp=pl_res_exp)
+    md += get_asr_metrics_md(metric_wer=metric_wer)
+    md += get_diarization_metrics_md(pl_res_exp=pl_res_exp, metric_der=metric_der)
+    md += get_hypothesis_md(pl_res_exp=pl_res_exp)
 
     # Запись в файл
     if pl_res_exp.exp_id is None:
