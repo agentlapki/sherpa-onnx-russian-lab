@@ -113,7 +113,7 @@ def wrap_jiwer_alignment(alignment_str: str, max_width: int = MAX_WIDTH) -> str:
     for i, line in enumerate(lines):
         if line.startswith("HYP:"):
             if i + 1 < len(lines):
-                err_str = lines[i + 1]
+                err_str = (lines[i + 1])[5:]
             break
 
     if not ref_match or not hyp_match:
@@ -159,15 +159,46 @@ def wrap_jiwer_alignment(alignment_str: str, max_width: int = MAX_WIDTH) -> str:
         err_chunk = err_str[start:end].rstrip()
 
         # Формируем текстовый блок
-        output_blocks.append(f"REF: {ref_chunk}")
-        output_blocks.append(f"HYP: {hyp_chunk}")
-        output_blocks.append(f"ERR: {err_chunk}")
-        output_blocks.append("")  # Разделитель между блоками
+        if err_chunk.strip(): # Пропускаем блоки без ошибок
+            output_blocks.append(f" REF: {ref_chunk}")
+            output_blocks.append(f" HYP: {hyp_chunk}")
+            output_blocks.append(f"-ERR: {err_chunk}")
+            output_blocks.append("")  # Разделитель между блоками
 
         start = end
 
     return "\n".join(output_blocks)
 
+def format_jiwer_alignment(alignment_str: str) -> str:
+    """Форматирует строку aligment, добавляя символы для блока diff"""
+    modified_lines = []
+    # Разбиваем блок на отдельные строки (REF, HYP, ERR/маркеры)
+    for line in alignment_str.strip().split('\n'):
+        # Убираем лишние пробелы на концах, но сохраняем структуру в начале
+        # stripped = line.strip()
+        stripped = line
+
+        # Схема: Нейтральный REF, Красная гипотеза (HYP), Зеленые ошибки (ERR)
+        if stripped.startswith("REF:"):
+            # Два пробела в начале, чтобы строка была моноширинной, но без цвета
+            modified_lines.append(f" {line}")
+        elif stripped.startswith("HYP:"):
+            # Минус для красной подсветки гипотезы
+            modified_lines.append(f" {line}")
+        elif stripped.startswith("    "):
+            # Плюс для зеленой подсветки строки ошибок (или замените на '-' для красной)
+            modified_lines.append(f"-ERR:{line[4:]}")
+        elif stripped.startswith("=== SENTENCE 1 ==="):
+            pass # Пропускаем ненужную строку
+        else:
+            # Для служебных строк (например, если jiwer вывел что-то еще или пустую строку)
+            # Добавляем два пробела, чтобы сохранить выравнивание по вертикали
+            # modified_lines.append(f"  {line}")
+            pass # Пропускаем ненужную строку
+
+    # Собираем строки сегмента обратно, а в конце добавляем перенос строки
+    # для создания "воздуха" между группами в Obsidian
+    return "\n".join(modified_lines) + "\n"
 
 def format_text_as_spoiler(summary: str, text: str, no_code: bool = False) -> str:
     """Форматирует саммари и текст как спойлер в Маркдаун"""
@@ -247,40 +278,17 @@ def get_cart_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     spec = pl_res_exp.exp_spec
 
     spec_id_str = spec.spec_id if spec is not None else "Без имени"
-    md.append(f"> **Спецификация эксперимента:** `{spec_id_str}`")
-    md.append(f"> **ID Эксперимента (папка):** `{pl_res_exp.exp_id}`")
+    md.append(f"* Спецификация эксперимента: `{spec_id_str}`")
+    md.append(f"* ID Эксперимента (папка): `{pl_res_exp.exp_id}`")
 
     pipeline_type_str = (str(spec.pipeline_type) if spec is not None else "Не указан")
     sherpa_version_str = pl_res_exp.sherpa_version
-    md.append(f"> **Тип пайплайна:** {pipeline_type_str}")
-    md.append(f"> **Версия sherpa-onnx:** {sherpa_version_str}")
+    md.append(f"* Тип пайплайна: {pipeline_type_str}")
+    md.append(f"* Версия sherpa-onnx: {sherpa_version_str}")
     md.append(
-        f"> **Время запуска эксперимента:** {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
+        f"* Время запуска эксперимента: {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
     )
 
-    return md
-
-def get_config_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
-    """Генерирует секцию с конфигурацией эксперимента"""
-    md: list[str] = []
-
-    # Формируем динамический YAML блок для конфигурации
-    yaml_exp_spec_string = get_exp_spec_yaml_str(pl_res_exp=pl_res_exp)
-    yaml_pl_conf_string = get_pl_conf_yaml_str(pl_res_exp=pl_res_exp)
-
-    md.append("\n## 1. Конфигурация эксперимента и пайплайна")
-    md.append(
-        format_text_as_spoiler(
-            summary="Спецификация эксперимента в формате yaml",
-            text=yaml_exp_spec_string
-        )
-    )
-    md.append(
-        format_text_as_spoiler(
-            summary="Конфигурация пайплайна в формате yaml",
-            text=yaml_pl_conf_string
-        )
-    )
     return md
 
 def get_performance_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
@@ -294,16 +302,16 @@ def get_performance_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     if proc_time is not None and audio_time is not None and audio_time > 0:
         rtf_str = f"{proc_time / audio_time:.4f}"
 
-    md.append("\n## 2. Производительность и ресурсы")
+    md.append("\n## Производительность и ресурсы")
     md.append(
-        f"* **Длительность аудио (`audio_time`):** {format_float(audio_time, ' сек')}"
+        f"* Длительность аудио (`audio_time`): {format_float(audio_time, ' сек')}"
     )
     md.append(
-        f"* **Время обработки (`proc_time`):** {format_float(proc_time, ' сек')}"
+        f"* Время обработки (`proc_time`): {format_float(proc_time, ' сек')}"
     )
-    md.append(f"* **Фактор реального времени (`RTF`):** {rtf_str}")
+    md.append(f"* Фактор реального времени (`RTF`): {rtf_str}")
     md.append(
-        f"* **Пиковое потребление ОЗУ, МБ:** "
+        f"* Пиковое потребление ОЗУ, МБ: "
         f"{format_float(pl_res_exp.total_ram)}"
     )
     if pl_res_exp.markup_segments is not None:
@@ -314,8 +322,8 @@ def get_performance_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
         seg_hyp_count_str = format_int(len(pl_res_exp.segments))
     else:
         seg_hyp_count_str = "-"
-    md.append(f"* **Количество сегментов речи в эталоне:** {seg_mark_count_str}")
-    md.append(f"* **Количество сегментов речи в гипотезе:** {seg_hyp_count_str}")
+    md.append(f"* Количество сегментов речи в эталоне: {seg_mark_count_str}")
+    md.append(f"* Количество сегментов речи в гипотезе: {seg_hyp_count_str}")
 
     return md
 
@@ -324,7 +332,7 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
     md: list[str] = []
 
     # --- Метрики WER и CER ---
-    md.append("\n## 3. Метрики распознавания текста (ASR Metrics)")
+    md.append("\n## Метрики распознавания текста (ASR Metrics)")
     if metric_wer is None:
         md.append("*Метрики ASR не рассчитывались в данном эксперименте.*")
     else:
@@ -346,12 +354,12 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
             wer_val = metric_wer.wer_oracle_vad.wer
 
             md.append(
-                f"| **Oracle VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| Oracle VAD | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
                 f"| {ins} | {gt_words} |"
             )
         else:
             md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| Evaluated VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
                 f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
             )
 
@@ -365,43 +373,14 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
             wer_val = metric_wer.wer_evaluated_vad.wer
 
             md.append(
-                f"| **Evaluated VAD** | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+                f"| Evaluated VAD | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
                 f"| {ins} | {gt_words} |"
             )
         else:
             md.append(
-                f"| **Oracle VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| Oracle VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
                 f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
             )
-
-        # Aligment WER
-        # Если включен режим Оракула VAD
-        if metric_wer.wer_oracle_vad is not None:
-            if metric_wer.err_segments_wer is not None:
-                full_alignment = (
-                    "\n".join(
-                        [obj.alignment for obj in metric_wer.err_segments_wer if obj.alignment]
-                    )
-                )
-                full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
-                md.append(
-                    format_text_as_spoiler(
-                        summary="Ошибки по словам, по сегментам, подробно",
-                        text=full_alignment
-                    )
-                )
-        # Если режим evaluated
-        if metric_wer.wer_evaluated_vad is not None:
-            if metric_wer.wer_evaluated_vad.alignment is not None:
-                md.append(
-                    format_text_as_spoiler(
-                        summary="Ошибки по словам, подробно",
-                        text=wrap_jiwer_alignment(
-                            alignment_str=metric_wer.wer_evaluated_vad.alignment,
-                            max_width=MAX_WIDTH
-                        )
-                    )
-                )
 
 
         # Таблица CER
@@ -421,12 +400,12 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
             cer_val = metric_wer.cer_oracle_vad.cer
 
             md.append(
-                f"| **Oracle VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| Oracle VAD | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
                 f"| {ins} | {gt_chars} |"
             )
         else:
             md.append(
-                f"| **Evaluated VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| Evaluated VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
                 f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
             )
         if metric_wer.cer_evaluated_vad is not None:
@@ -438,43 +417,14 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
             cer_val = metric_wer.cer_evaluated_vad.cer
 
             md.append(
-                f"| **Evaluated VAD** | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+                f"| Evaluated VAD | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
                 f"| {ins} | {gt_chars} |"
             )
         else:
             md.append(
-                f"| **Oracle VAD** | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
+                f"| Oracle VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
                 f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
             )
-
-        # Aligment CER
-        # Если включен режим Оракула VAD
-        if metric_wer.cer_oracle_vad is not None:
-            if metric_wer.err_segments_cer is not None:
-                full_alignment = (
-                    "\n".join(
-                        [obj.alignment for obj in metric_wer.err_segments_cer if obj.alignment]
-                    )
-                )
-                full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
-                md.append(
-                    format_text_as_spoiler(
-                        summary="Ошибки по символам, по сегментам, подробно",
-                        text=full_alignment
-                    )
-                )
-        # Если режим evaluate
-        if metric_wer.cer_evaluated_vad is not None:
-            if metric_wer.cer_evaluated_vad.alignment is not None:
-                md.append(
-                    format_text_as_spoiler(
-                        summary="Ошибки по символам, подробно",
-                        text=wrap_jiwer_alignment(
-                            alignment_str=metric_wer.cer_evaluated_vad.alignment,
-                            max_width=MAX_WIDTH
-                        )
-                    )
-                )
 
     return md
 
@@ -486,7 +436,7 @@ def get_diarization_metrics_md(
     md: list[str] = []
 
     # --- СЕКЦИЯ ДИАРИЗАЦИИ ---
-    md.append("\n## 4. Метрики диаризации")
+    md.append("\n## Метрики диаризации")
     if metric_der is None:
         md.append("*Метрики диаризации не рассчитывались в данном эксперименте.*")
     else:
@@ -560,72 +510,149 @@ def get_diarization_metrics_md(
         )
         md.append("| :--- | ---: | ---: | ---: | ---: |")
         md.append(
-            f"| **Oracle VAD** | {format_pct(metric_der.der_oracle_vad)} "
+            f"| Oracle VAD | {format_pct(metric_der.der_oracle_vad)} "
             f"| {format_pct(metric_der.scr_oracle_vad)} "
             f"| {format_pct(metric_der.msr_oracle_vad)} "
             f"| {format_pct(metric_der.far_oracle_vad)} |"
         )
         md.append(
-            f"| **Evaluated VAD** | {format_pct(metric_der.der_evaluated_vad)} "
+            f"| Evaluated VAD | {format_pct(metric_der.der_evaluated_vad)} "
             f"| {format_pct(metric_der.scr_evaluated_vad)} "
             f"| {format_pct(metric_der.msr_evaluated_vad)} "
             f"| {format_pct(metric_der.far_evaluated_vad)} |"
         )
 
-        # Подготовка данных для детализации ошибок по фреймам
-        if metric_der.frame_errors is not None:
-            frame_errors_text = ""
-            for frame_error in metric_der.frame_errors:
-                if frame_error.error_type == "OK":
-                    continue
-                if frame_error.segment_id is not None:
-                    # Ошибка внутри сегмента эталона
-                    frame_errors_text += (
-                        f"\n<tr><td style=\"white-space: nowrap;\">"
-                            f"{frame_error.start_time:.1f}-{frame_error.end_time:.1f}</td>"
-                        f"<td>{frame_error.duration:.2f}</td>"
-                        f"<td>{frame_error.frame_count}</td>"
-                        f"<td>{frame_error.error_type[:4]}</td>"
-                        f"<td>{frame_error.segment_id + 1}</td>"
-                        f"<td>{frame_error.speaker_id}</td>"
-                        f"<td>{frame_error.segment_text}</td>"
-                    )
-                else:
-                    # Ошибка в тишине (False Alarm)
-                    frame_errors_text += (
-                        f"\n<tr><td style=\"white-space: nowrap;\">"
-                            f"{frame_error.start_time:.1f}-{frame_error.end_time:.1f}</td>"
-                        f"<td>{frame_error.duration:.2f}</td>"
-                        f"<td>{frame_error.frame_count}</td>"
-                        f"<td>{frame_error.error_type[:4]}</td>"
-                        f"<td></td><td></td>"
-                        f"<td>ВНЕ РАЗМЕТКИ (Тишина)</td>"
-                    )
-            if frame_errors_text:
-                header = (
-                    "<table>\n"
-                    "    <thead>\n"
-                    "        <tr>\n"
-                    "        <th title=\"Время начала и окончания\">Время</th>\n"
-                    "        <th title=\"Длительность\">Дл</th>\n"
-                    "        <th title=\"Количество фреймов\">Фр</th>\n"
-                    "        <th title=\"Тип ошибки\">Тип</th>\n"
-                    "        <th title=\"ИД сегмента\">Сегм</th>\n"
-                    "        <th title=\"ИД спикера\">Спк</th>\n"
-                    "        <th title=\"Текст сегмента\">Текст</th>\n"
-                    "        </tr>\n"
-                    "    </thead>\n"
-                )
-                footer = "\n</table>\n"
-                md.append(
-                    format_text_as_spoiler(
-                        summary="Ошибки по фреймам, подробно",
-                        text=header + frame_errors_text + footer,
-                        no_code=True
-                    )
-                )
+    return md
+
+def get_config_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
+    """Генерирует секцию с конфигурацией эксперимента"""
+    md: list[str] = []
+
+    # Формируем динамический YAML блок для конфигурации
+    yaml_exp_spec_string = get_exp_spec_yaml_str(pl_res_exp=pl_res_exp)
+    yaml_pl_conf_string = get_pl_conf_yaml_str(pl_res_exp=pl_res_exp)
+
+    md.append("\n### Приложение 1. Конфигурация эксперимента и пайплайна")
+    md.append("\n#### Приложение 1.1. Спецификация эксперимента")
+    md.append("```yaml")
+    md.append(yaml_exp_spec_string)
+    md.append("```")
+    md.append("\n#### Приложение 1.2. Спецификация эксперимента")
+    md.append("```yaml")
+    md.append(yaml_pl_conf_string)
+    md.append("```")
 
     return md
+
+def get_asr_aligment_md(metric_wer: MetricExpWER) -> list[str]:
+    """Генерирует секцию с выравниванием WER и CER"""
+    md: list[str] = []
+
+    md.append("\n### Приложение 2. Ошибки ASR по словам и символам")
+    md.append("\n#### Приложение 2.1. Ошибки ASR по словам")
+    # Aligment WER
+    # Если включен режим Оракула VAD
+    if metric_wer.wer_oracle_vad is not None:
+        if metric_wer.err_segments_wer is not None:
+            full_alignment = (
+                "\n".join(
+                    [
+                        format_jiwer_alignment(obj.alignment)
+                        for obj in metric_wer.err_segments_wer
+                        if obj.alignment
+                    ]
+                )
+            )
+            # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+            md.append("```diff")
+            md.append(full_alignment)
+            md.append("```")
+    # Если режим evaluated
+    if metric_wer.wer_evaluated_vad is not None:
+        if metric_wer.wer_evaluated_vad.alignment is not None:
+            md.append("```diff")
+            md.append(
+                wrap_jiwer_alignment(
+                    alignment_str=metric_wer.wer_evaluated_vad.alignment,
+                    max_width=MAX_WIDTH
+                )
+            )
+            md.append("```")
+
+    md.append("\n#### Приложение 2.2. Ошибки ASR по символам")
+    # Aligment CER
+    # Если включен режим Оракула VAD
+    if metric_wer.cer_oracle_vad is not None:
+        if metric_wer.err_segments_cer is not None:
+            full_alignment = (
+                "\n".join(
+                    [
+                        format_jiwer_alignment(obj.alignment)
+                        for obj in metric_wer.err_segments_cer
+                        if obj.alignment
+                    ]
+                )
+            )
+            # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+            md.append("```diff")
+            md.append(full_alignment)
+            md.append("```")
+    # Если режим evaluate
+    if metric_wer.cer_evaluated_vad is not None:
+        if metric_wer.cer_evaluated_vad.alignment is not None:
+            md.append("```diff")
+            md.append(
+                wrap_jiwer_alignment(
+                        alignment_str=metric_wer.cer_evaluated_vad.alignment,
+                        max_width=MAX_WIDTH
+                )
+            )
+            md.append("```")
+
+    return md
+
+def get_diarization_frames_md(metric_der: MetricExpDER) -> list[str]:
+    """Генерирует секцию с ошибками фреймов"""
+    md: list[str] = []
+
+    md.append("\n### Приложение 3. Ошибки диаризации по фреймам")
+    # Подготовка данных для детализации ошибок по фреймам
+    if metric_der.frame_errors is not None:
+        frame_errors_text = ""
+        for frame_error in metric_der.frame_errors:
+            if frame_error.error_type == "OK":
+                continue
+            if frame_error.segment_id is not None:
+                # Ошибка внутри сегмента эталона
+                frame_errors_text += (
+                    f"| {frame_error.start_time:.1f}&#8209;{frame_error.end_time:.1f} "
+                    f"| {frame_error.duration:.2f} "
+                    f"| {frame_error.frame_count} "
+                    f"| {frame_error.error_type[:4]} "
+                    f"| {frame_error.segment_id + 1} "
+                    f"| {frame_error.speaker_id} "
+                    f"| {frame_error.segment_text} |\n"
+                )
+            else:
+                # Ошибка в тишине (False Alarm)
+                frame_errors_text += (
+                    f"| {frame_error.start_time:.1f}&#8209;{frame_error.end_time:.1f} "
+                    f"| {frame_error.duration:.2f} "
+                    f"| {frame_error.frame_count} "
+                    f"| {frame_error.error_type[:4]} "
+                    f"| | "
+                    f"| ВНЕ РАЗМЕТКИ (Тишина) |\n"
+                )
+        if frame_errors_text:
+            header = (
+                "| Время | Дл | Фр | Тип | Сегм | Спк | Текст |\n"
+                "|:---|---:|---:|:---|---:|---:|:---|"
+            )
+            md.append(header)
+            md.append(frame_errors_text)
+
+    return md
+
 
 def get_hypothesis_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     """Генерирует секцию с данными гипотезы"""
@@ -637,38 +664,21 @@ def get_hypothesis_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
         segments_table_text = ""
         for seg in pl_res_exp.segments:
             segments_table_text += (
-                f"\n<tr><td>{seg.id}</td>"
-                # f"<td>{seg.audio_file_id}</td>"
-                f"<td>{seg.start_time:.2f}</td>"
-                f"<td>{seg.end_time:.2f}</td>"
-                f"<td>{seg.speaker_id or '?'}</td>"
-                f"<td>{seg.cos_similarity:.2f}</td>"
-                f"<td>{seg.text}</td>"
+                f"| {seg.id} "
+                f"| {seg.start_time:.2f} "
+                f"| {seg.end_time:.2f} "
+                f"| {seg.speaker_id or '?'} "
+                f"| {seg.cos_similarity:.2f} "
+                f"| {seg.text} |\n"
             )
         if segments_table_text:
             header = (
-                "<table>\n"
-                "    <thead>\n"
-                "        <tr>\n"
-                "        <th title=\"ИД сегменте\">ИД</th>\n"
-                # "        <th title=\"ИД аудиофайла\">ИД аф</th>\n"
-                "        <th title=\"Время начала\">Нач</th>\n"
-                "        <th title=\"Время окончания\">Кон</th>\n"
-                "        <th title=\"ИД спикера\">Спк</th>\n"
-                "        <th title=\"Косинусная схожесть с центроидом\">Cos</th>\n"
-                "        <th title=\"Текст сегмента\">Текст</th>\n"
-                "        </tr>\n"
-                "    </thead>\n"
+                "| Инд | Нач | Кон | Спк | Cos | Текст |\n"
+                "|---:|---:|---:|---:|---:|:---|"
             )
-            footer = "\n</table>\n"
-            md.append("\n## 5. Сегменты гипотезы")
-            md.append(
-                format_text_as_spoiler(
-                    summary="Сегменты гипотезы, подробно",
-                    text=header + segments_table_text + footer,
-                    no_code=True
-                )
-            )
+            md.append("\n### Приложение 4. Сегменты гипотезы")
+            md.append(header)
+            md.append(segments_table_text)
 
     return md
 
@@ -684,10 +694,13 @@ def generate_markdown_report(
     md.append("# Отчет по эксперименту")
 
     md += get_cart_md(pl_res_exp=pl_res_exp)
-    md += get_config_md(pl_res_exp=pl_res_exp)
     md += get_performance_md(pl_res_exp=pl_res_exp)
     md += get_asr_metrics_md(metric_wer=metric_wer)
     md += get_diarization_metrics_md(pl_res_exp=pl_res_exp, metric_der=metric_der)
+    md.append("\n## Приложения")
+    md += get_config_md(pl_res_exp=pl_res_exp)
+    md += get_asr_aligment_md(metric_wer=metric_wer)
+    md += get_diarization_frames_md(metric_der=metric_der)
     md += get_hypothesis_md(pl_res_exp=pl_res_exp)
 
     # Запись в файл
