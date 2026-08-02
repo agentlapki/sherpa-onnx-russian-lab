@@ -73,12 +73,10 @@ class MetricCER:
 @dataclass
 class MetricExpWER:
     """Содержит метрики WER и CER эксперимента"""
-    obj_id: str | None = None   # ИД метрики внутри эксперимента, может быть ИД или номер сегмента
+    obj_id: str | None = None   # ИД метрики внутри эксперимента
     seg_count: int = 0          # Количество сегментов (фраз)
-    wer_oracle_vad: MetricWER | None = None # WER для всего эксперимента с включенным Оракулом VAD
-    wer_evaluated_vad: MetricWER | None = None # WER для всего эксперимента
-    cer_oracle_vad: MetricCER | None = None # CER для всего эксперимента с включенным Оракулом VAD
-    cer_evaluated_vad: MetricCER | None = None # CER для всего эксперимента
+    wer_exp: MetricWER | None = None # WER для всего эксперимента
+    cer_exp: MetricCER | None = None # CER для всего эксперимента
     err_segments_wer: list[MetricWER] | None = None # Содержит метрики для сегментов с ошибками
     err_segments_cer: list[MetricCER] | None = None # Содержит метрики для сегментов с ошибками
 
@@ -101,23 +99,18 @@ class MetricExpDER:
     # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
     speaker_mismatch_time: float | None = None  # Время ошибочного определения спикера
     total_ref_speech_time_segments: float | None = None # Общее время референса на базе разметки
-    smr_oracle_vad: float | None = None    # Speaker Mismatch Rate при включенном Oracle VAD
-    smr_evaluated_vad: float | None = None
+    smr: float | None = None    # Speaker Mismatch Rate
     # Исходные метрики для расчета DER на основе фреймов
     confusion_time: float | None = None
     missed_speech_time: float | None = None
     false_alarm_time: float | None = None
     total_error_time: float | None = None
     total_ref_speech_time_frames: float | None = None # Общее время референса на базе фреймов
-    scr_oracle_vad: float | None = None
-    scr_evaluated_vad: float | None = None
-    msr_oracle_vad: float | None = None
-    msr_evaluated_vad: float | None = None
-    far_oracle_vad: float | None = None
-    far_evaluated_vad: float | None = None
+    scr: float | None = None
+    msr: float | None = None
+    far: float | None = None
     # Метрика DER
-    der_oracle_vad: float | None = None     # DER при включенном Oracle VAD
-    der_evaluated_vad: float | None = None
+    der: float | None = None     # DER эксперимента
     # Пофреймовый список типов ошибок
     # error_types: list[str] | None = None
     frame_errors: list[FrameGroupErrorInfo] | None = None

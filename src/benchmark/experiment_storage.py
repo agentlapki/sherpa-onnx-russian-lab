@@ -39,7 +39,7 @@ PL_RESULT_FILE_NAME = "pl_result_exp.yaml"
 METRICS_WER_FILE_NAME = "metrics_wer.yaml"
 METRICS_DER_FILE_NAME = "metrics_der.yaml"
 EXP_SINGLE_REPORT_FILE_NAME = "rep_exp_single.md"
-EXP_SUMMARY_REPORT_FILE_NAME = "rep_exp_summary.md"
+EXP_SERIES_REPORT_FILE_NAME = "rep_exp_series.md"
 
 # --- Сериализаторы для вложенных классов PipilineResult ---
 def serialize_pl_config(pl_config: PipelineConfig) -> dict[str, Any] | None:
@@ -424,20 +424,16 @@ def load_metrics_wer_from_yaml(exp_id: str) -> MetricExpWER:
         return MetricExpWER()
 
     # Восстанавливаем вложенные объекты из словарей
-    wer_oracle_vad_data = data.get('wer_oracle_vad') or {}
-    wer_evaluated_vad_data = data.get('wer_evaluated_vad') or {}
-    cer_oracle_vad_data = data.get('cer_oracle_vad') or {}
-    cer_evaluated_vad_data = data.get('cer_evaluated_vad') or {}
+    wer_exp_data = data.get('wer_exp') or {}
+    cer_exp_data = data.get('cer_exp') or {}
     err_segments_wer = data.get('err_segments_wer')
     err_segments_cer = data.get('err_segments_cer')
 
     return MetricExpWER(
         obj_id = data.get('obj_id', ""),
         seg_count = data.get('seg_count', 0),
-        wer_oracle_vad = MetricWER(**wer_oracle_vad_data),
-        wer_evaluated_vad = MetricWER(**wer_evaluated_vad_data),
-        cer_oracle_vad = MetricCER(**cer_oracle_vad_data),
-        cer_evaluated_vad = MetricCER(**cer_evaluated_vad_data),
+        wer_exp = MetricWER(**wer_exp_data),
+        cer_exp = MetricCER(**cer_exp_data),
         err_segments_wer = (
             [MetricWER(**seg) for seg in err_segments_wer] if err_segments_wer else None
         ),

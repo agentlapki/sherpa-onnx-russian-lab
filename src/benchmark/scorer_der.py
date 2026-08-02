@@ -108,21 +108,11 @@ def calculate_speaker_confusion(pl_res_exp: PipelineResultExperiment) -> MetricE
         else None
     )
 
-    if pl_res_exp.exp_spec is None:
-        raise ValueError("Необходимо наличие объекта pl_res_exp.exp_spec")
-    if pl_res_exp.exp_spec.use_oracle_vad:
-        smr_oracle_vad = speaker_mismatch_rate
-        smr_evaluated_vad = None
-    else:
-        smr_oracle_vad = None
-        smr_evaluated_vad = speaker_mismatch_rate
-
     total_der = MetricExpDER(
         obj_id = str(pl_res_exp.exp_id),
         speaker_mismatch_time = speaker_mismatch_time,
         total_ref_speech_time_segments = total_ref_speech_time,
-        smr_evaluated_vad = smr_evaluated_vad,
-        smr_oracle_vad = smr_oracle_vad,
+        smr = speaker_mismatch_rate,
     )
 
     return total_der
@@ -255,50 +245,27 @@ def calculate_frame_based_der(
     else:
         frame_grouped_errors = None
 
-    if pl_res_exp.exp_spec.use_oracle_vad:
-        return MetricExpDER(
-            obj_id = str(pl_res_exp.exp_id),
-            # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
-            speaker_mismatch_time = smr.speaker_mismatch_time,
-            total_ref_speech_time_segments = smr.total_ref_speech_time_segments,
-            smr_oracle_vad = smr.smr_oracle_vad,
-            # Исходные метрики для расчета DER на основе фреймов
-            confusion_time = confusion_time,
-            missed_speech_time = missed_speech_time,
-            false_alarm_time = false_alarm_time,
-            total_error_time = total_error_time,
-            total_ref_speech_time_frames = total_ref_speech_time,
-            scr_oracle_vad = scr,
-            msr_oracle_vad = msr,
-            far_oracle_vad = far,
-            # Метрика DER
-            der_oracle_vad = der,
-            # Пофреймовый список типов ошибок
-            # error_types = error_types,
-            frame_errors=frame_grouped_errors
-        )
-    else:
-        return MetricExpDER(
-            obj_id = str(pl_res_exp.exp_id),
-            # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
-            speaker_mismatch_time = smr.speaker_mismatch_time,
-            total_ref_speech_time_segments = smr.total_ref_speech_time_segments,
-            smr_evaluated_vad = smr.smr_evaluated_vad,
-            # Исходные метрики для расчета DER на основе фреймов
-            confusion_time = confusion_time,
-            missed_speech_time = missed_speech_time,
-            false_alarm_time = false_alarm_time,
-            total_error_time = total_error_time,
-            total_ref_speech_time_frames = total_ref_speech_time,
-            scr_evaluated_vad = scr,
-            msr_evaluated_vad = msr,
-            far_evaluated_vad = far,
-            # Метрика DER
-            der_evaluated_vad = der,
-            # Пофреймовый список типов ошибок
-            # error_types = error_types,
-            frame_errors=frame_grouped_errors
-        )
+    return MetricExpDER(
+        obj_id = str(pl_res_exp.exp_id),
+        # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
+        speaker_mismatch_time = smr.speaker_mismatch_time,
+        total_ref_speech_time_segments = smr.total_ref_speech_time_segments,
+        smr = smr.smr,
+        # Исходные метрики для расчета DER на основе фреймов
+        confusion_time = confusion_time,
+        missed_speech_time = missed_speech_time,
+        false_alarm_time = false_alarm_time,
+        total_error_time = total_error_time,
+        total_ref_speech_time_frames = total_ref_speech_time,
+        scr = scr,
+        msr = msr,
+        far = far,
+        # Метрика DER
+        der = der,
+        # Пофреймовый список типов ошибок
+        # error_types = error_types,
+        frame_errors=frame_grouped_errors
+    )
 
 
 def prepear_grouped_error_timeline_data(

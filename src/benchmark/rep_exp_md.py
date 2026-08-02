@@ -284,6 +284,20 @@ def get_cart_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     pipeline_type_str = (str(spec.pipeline_type) if spec is not None else "Не указан")
     sherpa_version_str = pl_res_exp.sherpa_version
     md.append(f"* Тип пайплайна: {pipeline_type_str}")
+
+    eval_str = ""
+    if pl_res_exp.pl_config.vad.use_oracle:
+        eval_str += "VAD "
+    if pl_res_exp.pl_config.asr.use_oracle:
+        eval_str += "ASR "
+    if pl_res_exp.pl_config.diar_vad.use_oracle:
+        eval_str += "DIAR "
+    if eval_str:
+        eval_str = "Oracle " + eval_str
+    else:
+        eval_str = "Evaluation"
+    md.append(f"* Режим оценки: {eval_str}")
+
     md.append(f"* Версия sherpa-onnx: {sherpa_version_str}")
     md.append(
         f"* Время запуска эксперимента: {pl_res_exp.start_time.strftime('%Y-%m-%d %H:%M:%S')}"
@@ -339,92 +353,43 @@ def get_asr_metrics_md(metric_wer: MetricExpWER) -> list[str]:
         # Таблица WER
         md.append("\n### Ошибки по словам (Word Error Rate - WER)")
         md.append(
-            "| Режим оценки | WER | Ошибки (Всего) | Замены (S) | Удаления (D) "
+            "| WER | Ошибки (Всего) | Замены (S) | Удаления (D) "
             "| Вставки (I) | Слов в GT |"
         )
-        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        md.append("| ---: | ---: | ---: | ---: | ---: | ---: |")
 
-        # Если включен режим Оракула VAD
-        if metric_wer.wer_oracle_vad is not None:
-            sub = metric_wer.wer_oracle_vad.substitutions
-            del_val = metric_wer.wer_oracle_vad.deletions
-            ins = metric_wer.wer_oracle_vad.insertions
-            total_err = sub + del_val + ins
-            gt_words = metric_wer.wer_oracle_vad.gt_words_count
-            wer_val = metric_wer.wer_oracle_vad.wer
+        sub = metric_wer.wer_exp.substitutions
+        del_val = metric_wer.wer_exp.deletions
+        ins = metric_wer.wer_exp.insertions
+        total_err = sub + del_val + ins
+        gt_words = metric_wer.wer_exp.gt_words_count
+        wer_val = metric_wer.wer_exp.wer
 
-            md.append(
-                f"| Oracle VAD | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_words} |"
-            )
-        else:
-            md.append(
-                f"| Evaluated VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
-
-        # Если режим evaluated
-        if metric_wer.wer_evaluated_vad is not None:
-            sub = metric_wer.wer_evaluated_vad.substitutions
-            del_val = metric_wer.wer_evaluated_vad.deletions
-            ins = metric_wer.wer_evaluated_vad.insertions
-            total_err = sub + del_val + ins
-            gt_words = metric_wer.wer_evaluated_vad.gt_words_count
-            wer_val = metric_wer.wer_evaluated_vad.wer
-
-            md.append(
-                f"| Evaluated VAD | {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_words} |"
-            )
-        else:
-            md.append(
-                f"| Oracle VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
+        md.append(
+            f"| {format_pct(wer_val)} | {total_err} | {sub} | {del_val} "
+            f"| {ins} | {gt_words} |"
+        )
 
 
         # Таблица CER
         md.append("\n### Ошибки по символам (Character Error Rate - CER)")
         md.append(
-            "| Режим оценки | CER | Ошибки (Всего) | Замены (S) | Удаления (D) "
+            "| CER | Ошибки (Всего) | Замены (S) | Удаления (D) "
             "| Вставки (I) | Знаков в GT |"
         )
-        md.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        md.append("| ---: | ---: | ---: | ---: | ---: | ---: |")
 
-        if metric_wer.cer_oracle_vad is not None:
-            sub = metric_wer.cer_oracle_vad.substitutions
-            del_val = metric_wer.cer_oracle_vad.deletions
-            ins = metric_wer.cer_oracle_vad.insertions
-            total_err = sub + del_val + ins
-            gt_chars = metric_wer.cer_oracle_vad.gt_chars_count
-            cer_val = metric_wer.cer_oracle_vad.cer
+        sub = metric_wer.cer_exp.substitutions
+        del_val = metric_wer.cer_exp.deletions
+        ins = metric_wer.cer_exp.insertions
+        total_err = sub + del_val + ins
+        gt_chars = metric_wer.cer_exp.gt_chars_count
+        cer_val = metric_wer.cer_exp.cer
 
-            md.append(
-                f"| Oracle VAD | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_chars} |"
-            )
-        else:
-            md.append(
-                f"| Evaluated VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
-        if metric_wer.cer_evaluated_vad is not None:
-            sub = metric_wer.cer_evaluated_vad.substitutions
-            del_val = metric_wer.cer_evaluated_vad.deletions
-            ins = metric_wer.cer_evaluated_vad.insertions
-            total_err = sub + del_val + ins
-            gt_chars = metric_wer.cer_evaluated_vad.gt_chars_count
-            cer_val = metric_wer.cer_evaluated_vad.cer
-
-            md.append(
-                f"| Evaluated VAD | {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
-                f"| {ins} | {gt_chars} |"
-            )
-        else:
-            md.append(
-                f"| Oracle VAD | {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} "
-                f"| {EMPTY_CELL} | {EMPTY_CELL} | {EMPTY_CELL} |"
-            )
+        md.append(
+            f"| {format_pct(cer_val)} | {total_err} | {sub} | {del_val} "
+            f"| {ins} | {gt_chars} |"
+        )
 
     return md
 
@@ -469,12 +434,8 @@ def get_diarization_metrics_md(
             f"{format_float(metric_der.speaker_mismatch_time)}"
         )
         md.append(
-            f"* SMR Oracle VAD (`smr_oracle_vad`): "
-            f"{format_pct(metric_der.smr_oracle_vad)}"
-        )
-        md.append(
-            f"* SMR Evaluation (`smr_evaluated_vad`): "
-            f"{format_pct(metric_der.smr_evaluated_vad)}"
+            f"* SMR (`smr`): "
+            f"{format_pct(metric_der.smr)}"
         )
 
         md.append("\n### Анализ по фреймам, DER (Diarization Error Rate)")
@@ -506,20 +467,14 @@ def get_diarization_metrics_md(
 
         # :--- левый край для текста, ---: правый край для чисел
         md.append(
-            "\n| Режим оценки | DER | SCR (Confusion) | MSR (Miss) | FAR (False Alarm) |"
+            "\n| DER | SCR (Confusion) | MSR (Miss) | FAR (False Alarm) |"
         )
-        md.append("| :--- | ---: | ---: | ---: | ---: |")
+        md.append("| ---: | ---: | ---: | ---: |")
         md.append(
-            f"| Oracle VAD | {format_pct(metric_der.der_oracle_vad)} "
-            f"| {format_pct(metric_der.scr_oracle_vad)} "
-            f"| {format_pct(metric_der.msr_oracle_vad)} "
-            f"| {format_pct(metric_der.far_oracle_vad)} |"
-        )
-        md.append(
-            f"| Evaluated VAD | {format_pct(metric_der.der_evaluated_vad)} "
-            f"| {format_pct(metric_der.scr_evaluated_vad)} "
-            f"| {format_pct(metric_der.msr_evaluated_vad)} "
-            f"| {format_pct(metric_der.far_evaluated_vad)} |"
+            f"| {format_pct(metric_der.der)} "
+            f"| {format_pct(metric_der.scr)} "
+            f"| {format_pct(metric_der.msr)} "
+            f"| {format_pct(metric_der.far)} |"
         )
 
     return md
@@ -551,63 +506,59 @@ def get_asr_aligment_md(metric_wer: MetricExpWER) -> list[str]:
     md.append("\n### Приложение 2. Ошибки ASR по словам и символам")
     md.append("\n#### Приложение 2.1. Ошибки ASR по словам")
     # Aligment WER
-    # Если включен режим Оракула VAD
-    if metric_wer.wer_oracle_vad is not None:
-        if metric_wer.err_segments_wer is not None:
-            full_alignment = (
-                "\n".join(
-                    [
-                        format_jiwer_alignment(obj.alignment)
-                        for obj in metric_wer.err_segments_wer
-                        if obj.alignment
-                    ]
-                )
+    # Если есть aligment по сегментам
+    if metric_wer.err_segments_wer is not None:
+        full_alignment = (
+            "\n".join(
+                [
+                    format_jiwer_alignment(obj.alignment)
+                    for obj in metric_wer.err_segments_wer
+                    if obj.alignment
+                ]
             )
-            # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
-            md.append("```diff")
-            md.append(full_alignment)
-            md.append("```")
-    # Если режим evaluated
-    if metric_wer.wer_evaluated_vad is not None:
-        if metric_wer.wer_evaluated_vad.alignment is not None:
-            md.append("```diff")
-            md.append(
-                wrap_jiwer_alignment(
-                    alignment_str=metric_wer.wer_evaluated_vad.alignment,
-                    max_width=MAX_WIDTH
-                )
+        )
+        # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+        md.append("```diff")
+        md.append(full_alignment)
+        md.append("```")
+    # Если есть aligment по всему тексту
+    if metric_wer.wer_exp.alignment is not None:
+        md.append("```diff")
+        md.append(
+            wrap_jiwer_alignment(
+                alignment_str=metric_wer.wer_exp.alignment,
+                max_width=MAX_WIDTH
             )
-            md.append("```")
+        )
+        md.append("```")
 
     md.append("\n#### Приложение 2.2. Ошибки ASR по символам")
     # Aligment CER
     # Если включен режим Оракула VAD
-    if metric_wer.cer_oracle_vad is not None:
-        if metric_wer.err_segments_cer is not None:
-            full_alignment = (
-                "\n".join(
-                    [
-                        format_jiwer_alignment(obj.alignment)
-                        for obj in metric_wer.err_segments_cer
-                        if obj.alignment
-                    ]
-                )
+    if metric_wer.err_segments_cer is not None:
+        full_alignment = (
+            "\n".join(
+                [
+                    format_jiwer_alignment(obj.alignment)
+                    for obj in metric_wer.err_segments_cer
+                    if obj.alignment
+                ]
             )
-            # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
-            md.append("```diff")
-            md.append(full_alignment)
-            md.append("```")
+        )
+        # full_alignment = full_alignment.replace("=== SENTENCE 1 ===\n\n", "")
+        md.append("```diff")
+        md.append(full_alignment)
+        md.append("```")
     # Если режим evaluate
-    if metric_wer.cer_evaluated_vad is not None:
-        if metric_wer.cer_evaluated_vad.alignment is not None:
-            md.append("```diff")
-            md.append(
-                wrap_jiwer_alignment(
-                        alignment_str=metric_wer.cer_evaluated_vad.alignment,
-                        max_width=MAX_WIDTH
-                )
+    if metric_wer.cer_exp.alignment is not None:
+        md.append("```diff")
+        md.append(
+            wrap_jiwer_alignment(
+                    alignment_str=metric_wer.cer_exp.alignment,
+                    max_width=MAX_WIDTH
             )
-            md.append("```")
+        )
+        md.append("```")
 
     return md
 
