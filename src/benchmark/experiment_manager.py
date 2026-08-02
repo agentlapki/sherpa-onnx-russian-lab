@@ -11,7 +11,7 @@ from benchmark.experiment_storage import (
     load_plres_exp_from_yaml, export_plres_exp_to_yaml,
     export_metrics_wer_to_yaml,
     export_metrics_der_to_yaml,
-    EXP_RUNS_BASE_DIR
+    EXP_SINGLE_RUNS_BASE_DIR
 )
 from benchmark.scorer_wer import calc_wer_total
 from benchmark.scorer_der import (
@@ -25,7 +25,7 @@ def main() -> None:
     exp_id = "20260703_150916_unknown_asr_sil_gig3pu8_3deres"
 
     # Проверяем наличие сохраненного результата эксперимента для отладки расчетов метрик
-    runs_dir_path = EXP_RUNS_BASE_DIR / exp_id
+    runs_dir_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id
     if runs_dir_path.exists(): # Сохраненные результаты есть
         pl_result = load_plres_exp_from_yaml(exp_id = exp_id)
         print(f"Загружены результаты эксперимента: {exp_id}")
@@ -74,7 +74,7 @@ def main() -> None:
 
             # Сохраняем результат в папку runs
             export_plres_exp_to_yaml(plres = pl_result)
-            print(f"Кэш сохранен в папке: {EXP_RUNS_BASE_DIR / exp_id}")
+            print(f"Кэш сохранен в папке: {EXP_SINGLE_RUNS_BASE_DIR / exp_id}")
 
             # Запускаем расчет метрик
             if pl_result.exp_spec.use_wer:

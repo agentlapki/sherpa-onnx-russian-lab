@@ -1,19 +1,19 @@
 """Модуль занимается сохранением и загрузкой результатов экспериментов"""
-# Формат названия папок:
+# Формат названия папок эксперимента:
 # YYYYMMDD_HHMMSS_[Датасет]_[PipelineType]_[VAD]_[ASR]_[EMB]
 # Примеры:
 # 20260701_170328_single_asr_silero_gigaam3_3deres
 # 20260701_170328_all_asr_oracle_gigaam3
 # 20260701_170328_2dia_dcentr_oracle_oracle_3deres
 # 20260701_170328_4round_dcentr_oracle_gigaam3_3deres
-# Путь к папке хранения: experiments/runs
+# Путь к папке хранения: experiments/single_runs
 # Содержимое папки:
 # exp_spec.yaml
 # pl_result_exp.yaml
 # metrics_wer.yaml
 # metrics_der.yaml
 # exp_rep.md - отчет по одному эксперименту
-# Путь к папке хранения итоговых отчетов: experiments/reports
+# Путь к папке хранения итоговых отчетов: experiments/single_runs
 # exp_summary.md - отчет по группе экспериментов
 from pathlib import Path
 import dataclasses
@@ -30,8 +30,10 @@ from benchmark.experiment_entities import (
 )
 
 EXP_BASE_DIR = BASE_DIR / "experiments"
-EXP_RUNS_BASE_DIR = EXP_BASE_DIR / "runs"
-EXP_REPORTS_BASE_DIR = EXP_BASE_DIR / "reports"
+EXP_SINGLE_RUNS_BASE_DIR = EXP_BASE_DIR / "single_runs"
+EXP_SERIES_RUNS_BASE_DIR = EXP_BASE_DIR / "series_runs"
+# EXP_REPORTS_BASE_DIR = EXP_BASE_DIR / "sample_reports"
+EXP_REPORTS_BASE_DIR = EXP_SINGLE_RUNS_BASE_DIR
 EXP_SPEC_FILE_NAME = "exp_spec.yaml"
 PL_RESULT_FILE_NAME = "pl_result_exp.yaml"
 METRICS_WER_FILE_NAME = "metrics_wer.yaml"
@@ -145,7 +147,7 @@ def export_pipeline_result_to_yaml(pl_result: PipelineResultExperiment) -> None:
     """
     Экспортирует объект PipelineResultExperiment (без спецификации эксперимента) в YAML файл.
     """
-    file_path = EXP_RUNS_BASE_DIR / pl_result.exp_id / PL_RESULT_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / pl_result.exp_id / PL_RESULT_FILE_NAME
     # Собираем словарь верхнего уровня вручную
     result_dict = {
         # 1. Метаданные запуска
@@ -257,7 +259,7 @@ def load_pipeline_result_from_yaml(exp_id: str) -> PipelineResultExperiment:
     Загружает и восстанавливает объект PipelineResultExperiment из YAML.
     Устойчив к изменениям в структуре классов (удаление/добавление полей).
     """
-    file_path = EXP_RUNS_BASE_DIR / exp_id / PL_RESULT_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / PL_RESULT_FILE_NAME
 
     with open(file_path, "r", encoding="utf-8") as f:
         # safe_load возвращает чистые питоновские dict/list/базовые типы
@@ -346,7 +348,7 @@ def export_experiment_spec_to_yaml(exp_id: str, exp_spec: ExperimentSpec) -> Non
     """
     spec_dict = serialize_experiment_spec(exp_spec=exp_spec)
 
-    file_path = EXP_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
     file_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(file_path, "w", encoding="utf-8") as f:
@@ -357,7 +359,7 @@ def load_experiment_spec_from_yaml(exp_id: str) -> ExperimentSpec | None:
     Загружает и восстанавливает объект ExperimentSpec из YAML.
     Устойчив к любым изменениям структуры полей в классе ExperimentSpec.
     """
-    file_path = EXP_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / EXP_SPEC_FILE_NAME
     if not file_path.exists():
         return None
 
@@ -402,7 +404,7 @@ def load_plres_exp_from_yaml(exp_id: str) -> PipelineResultExperiment:
 
 def export_metrics_wer_to_yaml(metrics_exp_wer: MetricExpWER, exp_id: str) -> None:
     """Сохраняет объект MetricExpWER в YAML-файл."""
-    file_path = EXP_RUNS_BASE_DIR / exp_id / METRICS_WER_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / METRICS_WER_FILE_NAME
     # asdict автоматически превращает датакласс и все вложенные списки/классы в dict
     metrics_dict = dataclasses.asdict(metrics_exp_wer)
 
@@ -414,7 +416,7 @@ def export_metrics_wer_to_yaml(metrics_exp_wer: MetricExpWER, exp_id: str) -> No
 
 def load_metrics_wer_from_yaml(exp_id: str) -> MetricExpWER:
     """Загружает данные из YAML-файла и возвращает объект MetricExpWER."""
-    file_path = EXP_RUNS_BASE_DIR / exp_id / METRICS_WER_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / METRICS_WER_FILE_NAME
     with open(file_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_dump_load = yaml.safe_load(f)
 
@@ -446,7 +448,7 @@ def load_metrics_wer_from_yaml(exp_id: str) -> MetricExpWER:
 
 def export_metrics_der_to_yaml(metrics_exp_der: MetricExpDER, exp_id: str) -> None:
     """Сохраняет объект MetricExpDER в YAML-файл."""
-    file_path = EXP_RUNS_BASE_DIR / exp_id / METRICS_DER_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / METRICS_DER_FILE_NAME
     # asdict автоматически превращает датакласс и все вложенные списки/классы в dict
     metrics_dict = dataclasses.asdict(metrics_exp_der)
 
@@ -458,7 +460,7 @@ def export_metrics_der_to_yaml(metrics_exp_der: MetricExpDER, exp_id: str) -> No
 
 def load_metrics_der_from_yaml(exp_id: str) -> MetricExpDER:
     """Загружает данные из YAML-файла и возвращает объект MetricExpDER."""
-    file_path = EXP_RUNS_BASE_DIR / exp_id / METRICS_DER_FILE_NAME
+    file_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id / METRICS_DER_FILE_NAME
     # 1. Загружаем данные из YAML
     with open(file_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_dump_load = yaml.safe_load(f)

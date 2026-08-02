@@ -6,7 +6,7 @@ import re
 import yaml
 from entities import AudioSegment
 from benchmark.experiment_storage import (
-    EXP_RUNS_BASE_DIR,
+    EXP_SINGLE_RUNS_BASE_DIR,
     EXP_SINGLE_REPORT_FILE_NAME,
     load_plres_exp_from_yaml,
     load_metrics_der_from_yaml,
@@ -706,7 +706,7 @@ def generate_markdown_report(
     # Запись в файл
     if pl_res_exp.exp_id is None:
         raise ValueError("pl_res_exp.exp_id не должен быть None")
-    output_path = str(EXP_RUNS_BASE_DIR / pl_res_exp.exp_id / EXP_SINGLE_REPORT_FILE_NAME)
+    output_path = str(EXP_SINGLE_RUNS_BASE_DIR / pl_res_exp.exp_id / EXP_SINGLE_REPORT_FILE_NAME)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
@@ -718,11 +718,11 @@ def main() -> None:
     #     "20260724-222538_unknown_dcentr_sil_gig3pu8_3deres",
     #     "20260724-222614_unknown_dcentr_sil_gig3pu8_3deres"
     # ]
-    exp_id_list = [entry.name for entry in EXP_RUNS_BASE_DIR.iterdir() if entry.is_dir()]
+    exp_id_list = [entry.name for entry in EXP_SINGLE_RUNS_BASE_DIR.iterdir() if entry.is_dir()]
 
     for exp_id in exp_id_list:
         # Проверяем наличие сохраненного результата эксперимента для отладки расчетов метрик
-        runs_dir_path = EXP_RUNS_BASE_DIR / exp_id
+        runs_dir_path = EXP_SINGLE_RUNS_BASE_DIR / exp_id
         print(f"Начинаем генерацию отчета для эксперимента: {exp_id}")
         # runs_dir_path = EXP_REPORTS_BASE_DIR
         if not runs_dir_path.exists():
