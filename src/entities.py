@@ -70,7 +70,7 @@ class AudioSegment:
 @dataclass
 class PipelineResult:
     """Модель с результатами работы пайплайна"""
-    pl_config : PipelineConfig | None = None
+    pl_config : PipelineConfig
     speakers: list[Speaker] | None = None
     file: AudioFile | None = None
     segments: list[AudioSegment] | None = None

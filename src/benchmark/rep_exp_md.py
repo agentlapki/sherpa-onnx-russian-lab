@@ -3,6 +3,7 @@
 import os
 from typing import Any
 import re
+from pathlib import Path
 import yaml
 from entities import AudioSegment
 from benchmark.experiment_storage import (
@@ -15,34 +16,17 @@ from benchmark.experiment_storage import (
 )
 from benchmark.experiment_entities import PipelineResultExperiment, MetricExpWER, MetricExpDER
 from benchmark.scorer_der import FRAME_STEP
+from benchmark.rep_utils import (
+    AUDIO_METADATA,
+    EMPTY_CELL,
+    get_eval_str,
+    format_float,
+    format_int,
+    format_pct
+)
 
-# Константа для пустых или отсутствующих значений в таблицах
-EMPTY_CELL: str = "-"
 MAX_WIDTH = 60
 
-
-def format_pct(value: float | None) -> str:
-    """Безопасное форматирование процентов до 4 знаков после запятой."""
-    if value is None:
-        return EMPTY_CELL
-    # Если метрика в долях (0.1532), переводим в проценты (15.3200%)
-    # Если в вашем раннере они уже в диапазоне 0-100, уберите умножение на 100
-    val_to_format = value * 100.0 if value <= 1.0 else value
-    return f"{val_to_format:.2f}%"
-
-
-def format_float(value: float | None, suffix: str = "") -> str:
-    """Безопасное форматирование вещественных чисел до 4 знаков."""
-    if value is None:
-        return EMPTY_CELL
-    return f"{value:.2f}{suffix}"
-
-
-def format_int(value: int | None) -> str:
-    """Безопасное форматирование целых чисел."""
-    if value is None:
-        return EMPTY_CELL
-    return str(value)
 
 def get_exp_spec_yaml_str(pl_res_exp: PipelineResultExperiment) -> str:
     """Формирует строку с yaml конфигурации эксперимента для отчета"""
@@ -285,18 +269,12 @@ def get_cart_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     sherpa_version_str = pl_res_exp.sherpa_version
     md.append(f"* Тип пайплайна: {pipeline_type_str}")
 
-    eval_str = ""
-    if pl_res_exp.pl_config.vad.use_oracle:
-        eval_str += "VAD "
-    if pl_res_exp.pl_config.asr.use_oracle:
-        eval_str += "ASR "
-    if pl_res_exp.pl_config.diar_vad.use_oracle:
-        eval_str += "DIAR "
-    if eval_str:
-        eval_str = "Oracle " + eval_str
-    else:
-        eval_str = "Evaluation"
+    eval_str = get_eval_str(pl_res_exp=pl_res_exp)
     md.append(f"* Режим оценки: {eval_str}")
+
+    audio_file_name = Path(pl_res_exp.file.file_path).name
+    audio_file_scenario = AUDIO_METADATA.get(audio_file_name, {}).get("scenario", "")
+    md.append(f"* Аудио: {audio_file_name} ({audio_file_scenario})")
 
     md.append(f"* Версия sherpa-onnx: {sherpa_version_str}")
     md.append(
