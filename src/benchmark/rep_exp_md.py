@@ -362,16 +362,16 @@ def get_diarization_metrics_md(
             f"{format_float(metric_der.speaker_mismatch_time)}"
         )
         md.append(
+            f"    * Время речи без спикера (`unassigned_speech_time`), сек: "
+            f"{metric_der.unassigned_speech_time:.2f}"
+        )
+        md.append(
+            f"    * Время замены спикеров (`speaker_substitution_time`), сек: "
+            f"{metric_der.speaker_substitution_time:.2f}"
+        )
+        md.append(
             f"* SMR (`smr`): "
             f"{format_pct(metric_der.smr)}"
-        )
-        md.append(
-            f"    * Время речи без спикера (`unassigned_speech_time`): "
-            f"{format_pct(metric_der.unassigned_speech_time)}"
-        )
-        md.append(
-            f"    * Время замены спикеров (`speaker_substitution_time`): "
-            f"{format_pct(metric_der.speaker_substitution_time)}"
         )
 
         md.append("\n### Анализ по фреймам, DER (Diarization Error Rate)")

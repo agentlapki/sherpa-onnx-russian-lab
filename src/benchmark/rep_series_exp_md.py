@@ -156,7 +156,10 @@ def generate_series_markdown_report(
                 if conf_text:
                     conf_text += "<br>"
                 # Наглядно показываем, откуда взялся параметр и как изменился
-                conf_text += f"{param_path}:<br>{old_v} -> {new_v}"
+                if isinstance(new_v, float):
+                    conf_text += f"{param_path}:<br>{old_v} -> {new_v:.4f}".rstrip('0').rstrip('.')
+                else:
+                    conf_text += f"{param_path}:<br>{old_v} -> {new_v}"
             if conf_text:
                 conf_text = "<small>" + conf_text + "</small>"
 

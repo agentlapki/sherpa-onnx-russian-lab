@@ -10,22 +10,22 @@ EMPTY_CELL: str = "-"
 AUDIO_METADATA = {
     "speaker001.opus": {
         "clean_id": "spk01",
-        "scenario": "1S-M",
+        "scenario": "1S1-M",
         "speakers": 1
     },
     "speaker002.opus": {
         "clean_id": "spk02",
-        "scenario": "1S-M",
+        "scenario": "1S2-M",
         "speakers": 1
     },
     "speaker003.opus": {
         "clean_id": "spk03",
-        "scenario": "1S-M",
+        "scenario": "1S3-M",
         "speakers": 1
     },
     "speaker004.opus": {
         "clean_id": "spk04",
-        "scenario": "1S-M",
+        "scenario": "1S4-M",
         "speakers": 1
     },
     "scenario_recipe_1spk_monologue.opus": {

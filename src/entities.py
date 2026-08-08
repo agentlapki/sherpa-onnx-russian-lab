@@ -11,7 +11,7 @@ class SpeakerEmbedding:
     speaker_id: int | None = None  # Связь с сущностью Speaker (Внешний ключ)
     model_name: str = ""           # Короткое имя модели (например, "pyannote_v3")
     embedding: numpy.ndarray
-    created_at: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    created_at: str = field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 @dataclass
 class Speaker:
@@ -23,7 +23,7 @@ class Speaker:
     session_count: int = 0      # Сессионный счетчик фраз, не сохраняется в БД
     total_time: float = 0.0     # Глобальный счетчик времени речи в секундах
     session_time: float = 0.0   # Сессионный счетчик времени речи, не сохраняется в БД
-    created_at: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    created_at: str = field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
     def get_embedding(self, model_name: str) -> numpy.ndarray | None:
         """Возвращает вектор для конкретной модели или None, если его нет."""

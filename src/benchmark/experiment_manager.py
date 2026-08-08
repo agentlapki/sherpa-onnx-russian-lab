@@ -1,6 +1,7 @@
 """Модуль настраивает эксперименты, определяет типы метрик для них, считает и сохраняет их"""
 # Запуск: PYTHONPATH=src python src/benchmark/experiment_manager.py
 
+import time
 from pathlib import Path
 from config import PipelineType, SpeakerRepoType, BASE_DIR, AUDIO_PATH_ORACLE_EMPTY
 from benchmark.experiment_runner import ExperimentRunner
@@ -36,41 +37,34 @@ def main() -> None:
             total_wer = calc_wer_total(pl_res_exp = pl_result)
     else: # Сохраненного результата нет, запускаем бенчмарк и сохраняем результаты
         print("Сохраненные результаты отсутствуют, запускается бенчмарк...")
-        audio_path = BASE_DIR / "dataset" / "speaker001.opus"
+        # audio_path = BASE_DIR / "dataset" / "speaker001.opus"
         # audio_path = Path(AUDIO_PATH_ORACLE_EMPTY)
-        gt_file = BASE_DIR / "dataset" / "speaker001.opus.yaml"
-        exp_specs = [
-            ExperimentSpec(
-                spec_id = f"{audio_path.stem}_oracle_vad_only",
-                audio_path = str(audio_path),
-                ground_truth_path = str(gt_file),
-                use_oracle_vad = True,
-                # use_oracle_asr = True,
-                # use_oracle_diarization = True,
-                # pipeline_type = PipelineType.ASR_PIPELINE,
-                pipeline_type = PipelineType.CENTRIOD_DIARIZ_PIPELINE,
-                use_wer = True,
-                use_der = True,
-                # speaker_repo_type = SpeakerRepoType.DB_SQLITE,
-            ),
-            ExperimentSpec(
-                spec_id = f"{audio_path.stem}_evaluation",
-                audio_path = str(audio_path),
-                ground_truth_path = str(gt_file),
-                # use_oracle_vad = True,
-                # use_oracle_asr = True,
-                # use_oracle_diarization = True,
-                # pipeline_type = PipelineType.ASR_PIPELINE,
-                pipeline_type = PipelineType.CENTRIOD_DIARIZ_PIPELINE,
-                use_wer = True,
-                use_der = True,
-                # speaker_repo_type = SpeakerRepoType.DB_SQLITE,
-            ),
-        ]
+        # gt_file = BASE_DIR / "dataset" / "speaker001.opus.yaml"
+        audio_path = BASE_DIR / "dataset" / "scenario_recipe_1spk_monologue.opus"
+        gt_file = BASE_DIR / "dataset" / "scenario_recipe_1spk_monologue.yaml"
+
+        exp_runner = ExperimentRunner()
+
+        exp_spec = ExperimentSpec(
+            spec_id = f"{audio_path.stem}_system",
+            audio_path = str(audio_path),
+            ground_truth_path = str(gt_file),
+            pipeline_type = PipelineType.CENTRIOD_DIARIZ_PIPELINE,
+            use_wer = True,
+            use_der = True,
+        )
+
+        curr_threshhold = 0.7
+        while curr_threshhold <= 0.7 + 0.0000001:
+            exp_task = exp_runner.add_experiment_task(exp_spec=exp_spec)
+            exp_task.pl_config.vad.threshold = curr_threshhold
+            curr_threshhold += 0.05
+
+        # Засекаем время начала серии экспериментов
+        exp_start_time = time.perf_counter()
 
         # Отправляем exp_specs в очередь на выполнение...
-        exp_runner = ExperimentRunner(exp_specs)
-        for pl_result in exp_runner.run_single_combination():
+        for pl_result in exp_runner.run_all_experiment_tasks():
             exp_id = pl_result.exp_id
 
             # Сохраняем результат в папку runs
@@ -100,7 +94,12 @@ def main() -> None:
                 metric_der=total_der
             )
 
-            generate_series_markdown_report()
+        # Засекаем время окончания работы пайплайна
+        exp_end_time = time.perf_counter()
+        print(f"Общее время выполнения эксперимента: {(exp_end_time - exp_start_time):.1f} сек")
+
+        # Запускаем генерацию сравнительного отчета по всем сохраненным результатам экспериментов
+        generate_series_markdown_report()
 
 
 if __name__ == "__main__":

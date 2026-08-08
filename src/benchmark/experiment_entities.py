@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from typing import Any
 from entities import PipelineResult
-from config import PipelineType, SpeakerRepoType
+from config import PipelineType, SpeakerRepoType, PipelineConfig
 
 
 @dataclass
@@ -13,7 +13,7 @@ class ExperimentSpec:
     """
     spec_id: str        # Уникальный ID задачи (например, "sample_001__all_oracle")
     # Данные
-    audio_path: str | None = None
+    audio_path: str
     ground_truth_path: str | None = None       # Путь к эталонной разметке (JSON/RTTM)
     # Короткие имена моделей из конфига
     asr_model_name: str | None = None           # Например: "whisper-large-v3"
@@ -40,6 +40,12 @@ class ExperimentSpec:
     use_cer: bool = False
     use_der: bool = False
     # Способ обрезки сегментов VAD: способ обрезки (фикс или адаптивный), если фикс, то сколько
+
+@dataclass
+class ExperimentTask:
+    """Модель для описания одной задачи эксперимента"""
+    exp_spec: ExperimentSpec
+    pl_config: PipelineConfig
 
 @dataclass
 class PipelineResultExperiment(PipelineResult):
