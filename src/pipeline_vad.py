@@ -107,6 +107,8 @@ class BaseVadPipeline:
         if isinstance(self._speaker_resolver, OracleSpeakerResolver):
             self._speaker_resolver.reset()
 
+        audio_time = 0.0
+
         with ffmpeg_utils.AudioStreamReader(
             path = audio_path, duration_sec = self.test_duration_sec
         ) as as_reader:
@@ -115,6 +117,7 @@ class BaseVadPipeline:
             audio_file = AudioFile(file_path = audio_path, segments = segments)
             # Основной цикл
             for samples in as_reader.iter_chunks():
+                audio_time += len(samples) / SR
                 # Передает в VAD очередной блок данных. Когда VAD определяет начало фразы, он
                 # начинает накапливать фрагменты фразы до тех пор, пока не определит завершение
                 # фразы.
@@ -182,10 +185,10 @@ class BaseVadPipeline:
         pl_end_time = time.perf_counter()
 
         # Определяем время аудио, как время окончания последнего сегмента
-        if len(segments) > 0:
-            audio_time = segments[-1].end_time
-        else:
-            audio_time = 0.0
+        # if len(segments) > 0:
+        #     audio_time = segments[-1].end_time
+        # else:
+        #     audio_time = 0.0
 
         # Формируем результат работы пайплайна
         self.pipeline_result = PipelineResult(

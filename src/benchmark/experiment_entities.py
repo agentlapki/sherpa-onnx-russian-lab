@@ -97,7 +97,9 @@ class MetricExpDER:
     """Содержит метрику DER эксперимента"""
     obj_id: str = ""         # ИД метрики внутри эксперимента, может быть ИД или номер сегмента
     # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
-    speaker_mismatch_time: float | None = None  # Время ошибочного определения спикера
+    unassigned_speech_time: float | None = None # Время сегментов не привязанных к спикеру
+    speaker_substitution_time: float | None = None # Время сегментов привязанных к чужому спикеру
+    speaker_mismatch_time: float | None = None  # Суммарное время ошибочного определения спикера
     total_ref_speech_time_segments: float | None = None # Общее время референса на базе разметки
     smr: float | None = None    # Speaker Mismatch Rate
     # Исходные метрики для расчета DER на основе фреймов

@@ -5,7 +5,6 @@ from typing import Any
 import re
 from pathlib import Path
 import yaml
-from entities import AudioSegment
 from benchmark.experiment_storage import (
     EXP_SINGLE_RUNS_BASE_DIR,
     EXP_SINGLE_REPORT_FILE_NAME,
@@ -22,7 +21,8 @@ from benchmark.rep_utils import (
     get_eval_str,
     format_float,
     format_int,
-    format_pct
+    format_pct,
+    calc_cos_sim,
 )
 
 MAX_WIDTH = 60
@@ -204,56 +204,6 @@ def format_text_as_spoiler(summary: str, text: str, no_code: bool = False) -> st
         )
     return spoiler
 
-def calc_cos_sim(segments: list[AudioSegment]) -> dict[int | None, dict[str, Any]]:
-    """
-    Рассчитывает агрегированную косинусную схожесть по спикерам
-    Возвращает: dict[speaker_id, [var_name, value]]
-    """
-    # Шаг 1: Cбор предварительных данных
-    raw_stats = {}
-
-    for seg in segments:
-        duration = seg.end_time - seg.start_time
-        # Игнорируем некорректные сегменты (например, артефакты VAD)
-        if duration <= 0:
-            continue
-
-        # Пропускаем сегменты, которые не удалось привязать к спикеру
-        # if seg.speaker_id is None:
-        #     continue
-
-        spk_id = seg.speaker_id
-
-        if spk_id not in raw_stats:
-            raw_stats[spk_id] = {
-                "total_duration": 0.0,
-                "weighted_sim_sum": 0.0,
-                "min_sim": seg.cos_similarity,
-                "max_sim": seg.cos_similarity
-            }
-
-        spk_data = raw_stats[spk_id]
-        spk_data["total_duration"] += duration
-        spk_data["weighted_sim_sum"] += seg.cos_similarity * duration
-        spk_data["min_sim"] = min(spk_data["min_sim"], seg.cos_similarity)
-        spk_data["max_sim"] = max(spk_data["max_sim"], seg.cos_similarity)
-
-    # Шаг 2: Финальный расчет метрик и формирование структуры
-    report: dict[int | None, dict[str, Any]] = {}
-    for spk_id, data in raw_stats.items():
-        total_time = data["total_duration"]
-        weighted_avg = data["weighted_sim_sum"] / total_time if total_time > 0 else 0.0
-
-        report[spk_id] = {
-            "speaker_id": spk_id,
-            "total_duration": round(total_time, 2),
-            "weighted_cos_similarity": round(weighted_avg, 4),
-            "min_cos_similarity": round(data["min_sim"], 4),
-            "max_cos_similarity": round(data["max_sim"], 4)
-        }
-
-    return report
-
 
 # --- Секция функций генерирующих части отчета ---
 def get_cart_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
@@ -414,6 +364,14 @@ def get_diarization_metrics_md(
         md.append(
             f"* SMR (`smr`): "
             f"{format_pct(metric_der.smr)}"
+        )
+        md.append(
+            f"    * Время речи без спикера (`unassigned_speech_time`): "
+            f"{format_pct(metric_der.unassigned_speech_time)}"
+        )
+        md.append(
+            f"    * Время замены спикеров (`speaker_substitution_time`): "
+            f"{format_pct(metric_der.speaker_substitution_time)}"
         )
 
         md.append("\n### Анализ по фреймам, DER (Diarization Error Rate)")
@@ -612,7 +570,7 @@ def get_hypothesis_md(pl_res_exp: PipelineResultExperiment) -> list[str]:
     return md
 
 
-def generate_markdown_report(
+def generate_simple_markdown_report(
     pl_res_exp: PipelineResultExperiment,
     metric_wer: MetricExpWER,
     metric_der: MetricExpDER
@@ -666,7 +624,7 @@ def main() -> None:
         if pl_res_exp is None:
             raise ValueError(f"Не найдены результаты эксперимента: {exp_id}")
 
-        generate_markdown_report(
+        generate_simple_markdown_report(
             pl_res_exp = pl_res_exp,
             metric_wer = metric_wer,
             metric_der = metric_der

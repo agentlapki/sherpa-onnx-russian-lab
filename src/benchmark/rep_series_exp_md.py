@@ -63,7 +63,7 @@ def get_pl_conf_diff(base_pl_conf: PipelineConfig, exp_pl_conf: PipelineConfig) 
 
     return get_dict_diff(base_dict=base_dict, exp_dict=exp_dict)
 
-def generate_markdown_report(
+def generate_series_markdown_report(
     exp_id_list: list[str] | None = None,
     base_pl_conf: PipelineConfig | None = None
 ) -> None:
@@ -128,7 +128,9 @@ def generate_markdown_report(
 
 
     md.append("## Детализация по экспериментам")
-    md.append("| ID / аудио | Конфигурация | WER (S/D/I) | CER (S/D/I) | DER (SE/MS/FA) | SMR |")
+    md.append(
+        "| ID / аудио | Конфиг. | WER (S/D/I) | CER (S/D/I) | DER (SE/MS/FA) | SMR (UE/ME) |"
+    )
     md.append("|:---|:---|:---|:---|:---|:---|")
     for idx, exp_res in enumerate(exp_res_list):
         # Подготовка текста для ID колонки
@@ -188,7 +190,8 @@ def generate_markdown_report(
         smr_text = (
             f"**{(exp_res.der.smr * 100):.2f}%**<br>"
             f"<small>GT:&nbsp;{exp_res.der.total_ref_speech_time_segments:.1f}c<br>"
-            f"SE:&nbsp;{exp_res.der.speaker_mismatch_time:.1f}c</small>"
+            f"({exp_res.der.unassigned_speech_time:.1f}"
+            f"/{exp_res.der.speaker_substitution_time:.1f})</small>"
         )
 
         # Сборка строки таблицы
@@ -208,7 +211,7 @@ def main() -> None:
     """Точка входа для тестирования"""
     exp_id_list = [entry.name for entry in EXP_SINGLE_RUNS_BASE_DIR.iterdir() if entry.is_dir()]
 
-    generate_markdown_report(exp_id_list=exp_id_list)
+    generate_series_markdown_report(exp_id_list=exp_id_list)
 
     print("Отчет по группе экспериментов готов")
 

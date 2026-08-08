@@ -77,6 +77,8 @@ def calculate_speaker_confusion(pl_res_exp: PipelineResultExperiment) -> MetricE
         reference = pl_res_exp.markup_segments, hypothesis = pl_res_exp.segments
     )
     total_ref_speech_time = 0.0
+    unassigned_speech_time = 0.0
+    speaker_substitution_time = 0.0
     speaker_mismatch_time = 0.0
 
     for ref_seg in pl_res_exp.markup_segments:
@@ -99,10 +101,14 @@ def calculate_speaker_confusion(pl_res_exp: PipelineResultExperiment) -> MetricE
                     if hyp_seg.speaker_id is not None else None
                 )
 
-                # Если спикер не определен (Unknown) или определен неверно — это ошибка
-                if mapped_hyp_speaker != ref_seg.speaker_id:
-                    speaker_mismatch_time += overlap_duration
+                # Если спикер не определен (Unknown)
+                if mapped_hyp_speaker is None:
+                    unassigned_speech_time += overlap_duration
+                # Если спикер определен, но неверно
+                if (mapped_hyp_speaker is not None) and (mapped_hyp_speaker != ref_seg.speaker_id):
+                    speaker_substitution_time += overlap_duration
 
+    speaker_mismatch_time = unassigned_speech_time + speaker_substitution_time
     speaker_mismatch_rate = (
         (speaker_mismatch_time / total_ref_speech_time) if total_ref_speech_time != 0
         else None
@@ -110,6 +116,8 @@ def calculate_speaker_confusion(pl_res_exp: PipelineResultExperiment) -> MetricE
 
     total_der = MetricExpDER(
         obj_id = str(pl_res_exp.exp_id),
+        unassigned_speech_time = unassigned_speech_time,
+        speaker_substitution_time = speaker_substitution_time,
         speaker_mismatch_time = speaker_mismatch_time,
         total_ref_speech_time_segments = total_ref_speech_time,
         smr = speaker_mismatch_rate,
@@ -248,6 +256,8 @@ def calculate_frame_based_der(
     return MetricExpDER(
         obj_id = str(pl_res_exp.exp_id),
         # Метрики SMR на основе сравнения эталонной разметки сегментов и гипотезы
+        unassigned_speech_time = smr.unassigned_speech_time,
+        speaker_substitution_time = smr.speaker_substitution_time,
         speaker_mismatch_time = smr.speaker_mismatch_time,
         total_ref_speech_time_segments = smr.total_ref_speech_time_segments,
         smr = smr.smr,
