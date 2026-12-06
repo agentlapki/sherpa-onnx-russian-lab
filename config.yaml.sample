@@ -3,12 +3,12 @@
 # ==========================================
 work:
   vad_model_name: "silero"
-  embed_model_name: "3dspeaker"
+  embed_model_name: "3dspeaker-en-eres2net"
   # Должен быть только один незакомментированный параметр "asr_model_name"
-  asr_model_name: "giga-am-v3-punct-int8"
+  asr_model_name: "giga-am-v3"
   # asr_model_name: "qwen3-0.6b-int8"
   # asr_model_name: "qwen3-1.7b-int8"
-  segmentation_model_name: "pyannote-int8"
+  segmentation_model_name: "pyannote"
   provider: "cpu"
 models:
   # Распознавание речи
@@ -37,7 +37,7 @@ models:
   vad:
     silero:
       short_name: "sil"
-      model: "models/vad/silero/silero_vad.onnx"
+      model: "models/vad/silero_vad.onnx"
       sample_rate: 16000
 
   # Диаризация (Сегментация и Эмбеддинги)
