@@ -5,7 +5,7 @@
 - OracleVAD(BaseVAD) - делит аудиопоток на основе заранее известной разметки
 - SherpaVADAdapter(BaseVAD) - обертка над классом sherpa_onnx.VoiceActivityDetector
 """
-
+from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from dataclasses import dataclass
@@ -246,7 +246,7 @@ class OracleVAD(BaseVAD):
 
     def empty(self) -> bool:
         """
-        Возвращает False ТОЛЬКО тогда, когда фраза ПОЛНОСТЬЮ завершена 
+        Возвращает False ТОЛЬКО тогда, когда фраза ПОЛНОСТЬЮ завершена
         и готова к выдаче. В процессе накопления возвращает True.
         """
         return not self.phrase_ready
