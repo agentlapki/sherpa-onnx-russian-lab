@@ -28,7 +28,12 @@ def main() -> None:
     # Определяем директорию для хранения файлов с результатом
     output_dir = common_utils.get_output_dir()
     # Определяем  имя файла с результатом распознавания
-    output_file_path = output_dir / f"{Path(a_path).name}.txt"
+    output_name = common_utils.make_output_filename(
+        audio_name=a_path,
+        start_sec=pl_conf.runtime.start_sec,
+        end_sec=pl_conf.runtime.end_sec,
+    )
+    output_file_path = output_dir / output_name
     # Создаем директорию, если ее еще нет и открываем файл
     output_file_path.parent.mkdir(parents=True, exist_ok=True)
 

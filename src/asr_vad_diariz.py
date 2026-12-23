@@ -22,6 +22,8 @@ def main() -> None:
     pl_conf = config.get_new_pipeline_config()
     pl_conf.runtime.pipeline_type = PipelineType.CENTRIOD_DIARIZ_PIPELINE
     pl_conf.diar_vad.speaker_repo_type = SpeakerRepoType.DB_SQLITE # Хранение спикеров в БД
+    # Повторно применяем CLI-аргументы к новому конфигу пайплайна
+    args_utils.parse_args(pl_conf)
     pl = CentroidDiarizationPipeline(pl_config = pl_conf)
 
     # Определяем путь к аудио файлу
@@ -36,7 +38,12 @@ def main() -> None:
     time_str = ""
     if a_path == "mic":
         time_str = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    output_file_path = output_dir / f"{Path(a_path + time_str).name}.txt"
+    output_name = common_utils.make_output_filename(
+        audio_name=a_path + time_str,
+        start_sec=pl_conf.runtime.start_sec,
+        end_sec=pl_conf.runtime.end_sec,
+    )
+    output_file_path = output_dir / output_name
     # Создаем директорию, если ее еще нет и открываем файл
     output_file_path.parent.mkdir(parents=True, exist_ok=True)
 

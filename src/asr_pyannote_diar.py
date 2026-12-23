@@ -94,7 +94,12 @@ def main() -> None:
     print(f"Время инициализации: {init_end_time - init_start_time:.6f} секунд")
 
     # 3) Decode input file via ffmpeg directly into float32 mono at sd.sample_rate.
-    audio = ffmpeg_utils.read_all_samples(args.input)
+    audio = ffmpeg_utils.read_all_samples(
+        args.input,
+        start_sec=pl_conf.runtime.start_sec,
+        end_sec=pl_conf.runtime.end_sec,
+    )
+    time_offset = pl_conf.runtime.start_sec or 0.0
 
     # Засекаем время начала диаризации
     diar_start_time = time.perf_counter()
@@ -116,8 +121,10 @@ def main() -> None:
     for r in diar:
         # dur = r.end - r.start
         # if dur >= pl_conf.segmentation.min_turn_sec:
-        turns.append(Turn(start=float(r.start), end=float(r.end), speaker=int(r.speaker)))
-        print(f"[{fmt_ts(r.start)} - {fmt_ts(r.end)}] SPK_{r.speaker:02d}")
+        t_start = float(r.start) + time_offset
+        t_end = float(r.end) + time_offset
+        turns.append(Turn(start=t_start, end=t_end, speaker=int(r.speaker)))
+        print(f"[{fmt_ts(t_start)} - {fmt_ts(t_end)}] SPK_{r.speaker:02d}")
 
     # turns = merge_adjacent_turns(turns, max_gap = pl_conf.segmentation.merge_gap)
 
@@ -130,8 +137,12 @@ def main() -> None:
     audio_len = len(audio)
 
     for t in turns:
-        s = max(0.0, t.start - pad)
-        e = min(len(audio) / SR, t.end + pad)
+        # t.start/t.end уже абсолютные (с учетом time_offset), поэтому для нарезки аудио
+        # нужно временно вернуть их в локальные координаты загруженного фрагмента.
+        local_start = t.start - time_offset
+        local_end = t.end - time_offset
+        s = max(0.0, local_start - pad)
+        e = min(len(audio) / SR, local_end + pad)
 
         i0 = clamp(int(s * SR), 0, audio_len)
         i1 = clamp(int(e * SR), 0, audio_len)
