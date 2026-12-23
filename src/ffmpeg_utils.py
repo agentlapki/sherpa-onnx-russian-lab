@@ -10,7 +10,14 @@ import config
 
 class AudioStreamReader:
     """Контекстный менеджер для безопасного управления подпроцессом FFmpeg с поддержкой mypy."""
-    def __init__(self, path: str, chunk_size: int = 512, duration_sec: float = 0.0) -> None:
+    def __init__(
+        self,
+        path: str,
+        chunk_size: int = 512,
+        duration_sec: float = 0.0,
+        start_sec: float | None = None,
+        end_sec: float | None = None,
+    ) -> None:
         """
         path - путь к аудиофайлу
         chunk_size - размер чанка в сэмплах
@@ -19,6 +26,8 @@ class AudioStreamReader:
         self.chunk_size: int = chunk_size
         self.process: subprocess.Popen[bytes] | None = None
         self.duration_sec: float = duration_sec
+        self.start_sec = start_sec
+        self.end_sec = end_sec
         self.test_source: SilenceAudioSource | None = None
 
     def __enter__(self) -> "AudioStreamReader":
@@ -31,7 +40,11 @@ class AudioStreamReader:
             self.process = make_ffmpeg_proc_for_pulse_default()
         else:
             # Создаем подпроцесс для чтения из файла
-            self.process = make_ffmpeg_proc_for_file(self.path)
+            self.process = make_ffmpeg_proc_for_file(
+                self.path,
+                start_sec=self.start_sec,
+                end_sec=self.end_sec,
+            )
         return self
 
     def iter_chunks(self) -> Generator[NDArray[numpy.float32], None, None]:
@@ -146,19 +159,30 @@ class AudioPipeBuffer:
         return output_f32
 
 # ToDo: Возможно, стоит убрать методы внутрь соответствующих классов
-def make_ffmpeg_proc_for_file(path: str) -> subprocess.Popen[bytes]:
+def make_ffmpeg_proc_for_file(
+    path: str,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+) -> subprocess.Popen[bytes]:
     """Создает подпроцесс с ffmpeg"""
     # Decode to 16kHz mono signed 16-bit little-endian PCM to stdout
     cmd = [
         "ffmpeg",
         "-hide_banner", "-loglevel", "error",
+    ]
+    # Аналог -ss / -to из ffmpeg: ограничиваем диапазон на этапе декодирования
+    if start_sec is not None:
+        cmd.extend(["-ss", str(start_sec)])
+    if end_sec is not None:
+        cmd.extend(["-to", str(end_sec)])
+    cmd.extend([
         "-i", path,
         # "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", # Умная нормализация громкости
         "-ac", "1",
         "-ar", str(config.SR),
         "-f", "s16le",
         "pipe:1",
-    ]
+    ])
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 def make_ffmpeg_proc_for_pulse_default() -> subprocess.Popen[bytes]:
@@ -220,7 +244,12 @@ def read_samples(proc: subprocess.Popen[bytes], window_size: int) -> numpy.ndarr
     return samples
 
 # ToDo: переместить метод в соответсвующий класс
-def read_all_samples(path: str, step_minutes: int = 10) -> numpy.ndarray:
+def read_all_samples(
+    path: str,
+    step_minutes: int = 10,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+) -> numpy.ndarray:
     """Читаем из потока подпроцесса все данные сразу"""
     # 512 сэмплов при 16кГц — это как раз 0.032 секунды (window_size)
     window_size = 512
@@ -234,7 +263,7 @@ def read_all_samples(path: str, step_minutes: int = 10) -> numpy.ndarray:
     result_array = numpy.zeros(current_capacity, dtype=numpy.float32)
     write_pointer = 0
 
-    proc = make_ffmpeg_proc_for_file(path)
+    proc = make_ffmpeg_proc_for_file(path, start_sec=start_sec, end_sec=end_sec)
 
     # Обеспечение закрытия подпроцесса и освобождения ресурсов
     try:

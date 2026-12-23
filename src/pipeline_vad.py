@@ -107,10 +107,15 @@ class BaseVadPipeline:
         if isinstance(self._speaker_resolver, OracleSpeakerResolver):
             self._speaker_resolver.reset()
 
-        audio_time = 0.0
+        # Смещение временных меток, если распознавание начинается не с начала файла
+        time_offset = self._pl_config.runtime.start_sec or 0.0
+        audio_time = time_offset
 
         with ffmpeg_utils.AudioStreamReader(
-            path = audio_path, duration_sec = self.test_duration_sec
+            path = audio_path,
+            duration_sec = self.test_duration_sec,
+            start_sec = self._pl_config.runtime.start_sec,
+            end_sec = self._pl_config.runtime.end_sec,
         ) as as_reader:
             segments: list[AudioSegment] = []
             segment_idx = 0
@@ -127,10 +132,12 @@ class BaseVadPipeline:
                 self._vad.accept_waveform(samples)
                 if not self._vad.empty():
                     for vad_seg, t_start, t_end in vad_utils.get_speec_segments(self._vad):
+                        abs_start = t_start + time_offset
+                        abs_end = t_end + time_offset
                         # Распознаем (ASR) полученный из VAD сегмент
                         text = self._asr.decode_asr(samples_f32 = vad_seg, t_start = t_start)
                         # Распознаем спикера
-                        resolve_result = self._speaker_resolver.resolve(vad_seg, t_start, t_end)
+                        resolve_result = self._speaker_resolver.resolve(vad_seg, abs_start, abs_end)
 
                         # if text:
                         segment = AudioSegment(
@@ -142,8 +149,8 @@ class BaseVadPipeline:
                             ),
                             speaker = resolve_result.speaker,
                             cos_similarity = resolve_result.cos_similarity,
-                            start_time = t_start,
-                            end_time = t_end,
+                            start_time = abs_start,
+                            end_time = abs_end,
                             text = text,
                         )
                         segments.append(segment)
@@ -155,10 +162,12 @@ class BaseVadPipeline:
             for _ in range(int(SR / self._window_size) * 2):
                 self._vad.accept_waveform(zeros)
                 for vad_seg, t_start, t_end in vad_utils.get_speec_segments(self._vad):
+                    abs_start = t_start + time_offset
+                    abs_end = t_end + time_offset
                     # Распознаем (ASR) полученный из VAD сегмент
                     text = self._asr.decode_asr(samples_f32 = vad_seg, t_start = t_start)
                     # Распознаем спикера
-                    resolve_result = self._speaker_resolver.resolve(vad_seg, t_start, t_end)
+                    resolve_result = self._speaker_resolver.resolve(vad_seg, abs_start, abs_end)
 
                     if text:
                         segment = AudioSegment(
@@ -170,8 +179,8 @@ class BaseVadPipeline:
                             ),
                             speaker = resolve_result.speaker,
                             cos_similarity = resolve_result.cos_similarity,
-                            start_time = t_start,
-                            end_time = t_end,
+                            start_time = abs_start,
+                            end_time = abs_end,
                             text = text,
                         )
                         segments.append(segment)

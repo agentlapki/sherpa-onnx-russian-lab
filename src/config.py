@@ -158,6 +158,8 @@ class RuntimeConfig:
     provider: str = "cpu"
     output_dir: str = str(DEFAULT_OUTPUT_DIR)    # Путь к папке с с файлами с распознанным текстом
     no_timestamps: bool = False             # Запрещает вывод меток времени в распознанный текст
+    start_sec: float | None = None          # Начало диапазона распознавания (сек)
+    end_sec: float | None = None            # Конец диапазона распознавания (сек)
 
 @dataclass
 class VadConfig:
